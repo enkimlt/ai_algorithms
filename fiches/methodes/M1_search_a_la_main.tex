@@ -1,0 +1,810 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+
+% ---------- Macros locales à la fiche ---------------------------
+\frenchsetup{og=«,fg=»}                          % espaces insécables autour des guillemets
+\setlist[itemize]{label=\textbullet,itemsep=1pt,topsep=3pt,parsep=0pt}
+% Titre de méthode numéroté sur le compteur commun : M1.1, M1.2, ...
+\newcommand{\methodesec}[2]{\refstepcounter{definition}\label{#1}%
+  \section*{\thedefinition\quad #2}}
+\newcommand{\quand}{\textbf{Quand.}~}
+\newcommand{\exd}{\par\smallskip\textbf{Exemple déroulé.}~}
+\newcommand{\nd}[2]{#1{\scriptsize\,[#2]}}          % noeud = état [chemin]
+\newcommand{\note}[1]{{\footnotesize\itshape(#1)}}
+\newcommand{\ok}{\checkmark}
+\tikzset{etat/.style={circle,draw,minimum size=6.4mm,inner sep=0.5pt,font=\small},
+  but/.style={etat,double,double distance=1pt},
+  cout/.style={font=\scriptsize,inner sep=1.3pt,fill=white},
+  hval/.style={font=\scriptsize,text=blue!55!black,inner sep=1pt}}
+\newtcolorbox{erreur}{fichebox,colback=red!4,colframe=red!60!black,title={Erreur typique}}
+
+\begin{document}
+\fiche{M1}{Search à la main}{Uninformed, informed and local search by hand}
+
+\textit{Sources : Lecture 2 (slides 17--25, 34, 44--69, 102--110), Lecture 3 (slides 12--14, 23--27, 30--31,
+38--45, 50, 54), Lecture 4 (slides 10, 13--20, 22--25, 55--65) ; annale 2025, Q5, Q9--Q11, Q14, Q15, Q19, Q24.
+Les exemples sont nouveaux (ceux de l'annale sont traités dans le corrigé) et chacun a été rejoué par un script.}
+
+\begin{methode}[Conventions de toute la fiche]
+Les successeurs d'un nœud sont générés par ordre alphabétique. Un ex æquo se départage par ordre alphabétique,
+sauf si l'énoncé dit « au hasard » (méthode~\ref{m:buts}). Un nœud s'écrit \nd{C}{SBC} : état C atteint par le chemin
+S-B-C. On ajoute $g$ pour UCS, $h$ pour Greedy, $g{+}h{=}f$ pour A*. La \en{frontier} est écrite dans l'ordre de
+sortie : le prochain nœud retiré est à gauche.
+\end{methode}
+
+% =====================================================================
+\methodesec{m:formuler}{Formuler un problème et compter l'espace d'états}
+
+\quand Annale Q5 (3 points) : « \en{give a suitable representation of the states} », puis
+« \en{what is the size of the state space?} ». Voir fiche C2, \en{problem formulation}.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item Lister ce qui \textbf{change} quand l'agent agit : sa position, les objets déjà ramassés, les portes déjà
+        ouvertes. C'est l'état. Ce qui ne change jamais (murs, taille de la grille, emplacement de la clé ou de la
+        sortie) appartient au problème, pas à l'état.
+  \item Vérifier que l'état suffit pour (a) le \en{goal test}, (b) savoir quelles actions sont possibles et ce
+        qu'elles donnent (\en{transition model}). S'il manque une information, ajouter une composante : c'est
+        souvent un booléen.
+  \item Écrire l'état comme un tuple et donner le nombre de valeurs de chaque composante.
+  \item Taille de l'espace d'états $=$ \textbf{produit} des tailles des composantes. On compte tous les tuples,
+        même ceux qu'on n'atteindra jamais, sauf si l'énoncé demande les états atteignables.
+\end{enumerate}
+\end{methode}
+
+{\small
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X l@{}}
+\toprule
+Problème & État & Taille \\
+\midrule
+Labyrinthe $M\times N$, clé et porte (annale Q5) & $\langle x, y, \textit{hasKey}, \textit{doorOpen}\rangle$ & $M\,N\cdot 2\cdot 2$ \\
+Labyrinthe $M\times N$, $k$ objets à ramasser & $\langle x, y, b_1,\dots,b_k\rangle$, $b_i$ = objet $i$ ramassé & $M\,N\cdot 2^{k}$ \\
+Deux agents sur une grille $M\times N$ & $\langle x_1, y_1, x_2, y_2\rangle$ & $(MN)^2$ \\
+\en{Vacuum world} à $n$ cases & $\langle$position, sale$_1$, \dots, sale$_n\rangle$ & $n\cdot 2^{n}$ (8 pour $n=2$) \\
+Taquin $3\times3$ (\en{8-puzzle}) & place des 8 tuiles et du vide & $9! = 362\,880$ \\
+Missionnaires et cannibales & $\langle c, m, b\rangle$ sur la rive gauche & $4\cdot 4\cdot 2 = 32$ \\
+\bottomrule
+\end{tabularx}
+\end{center}}
+Deux agents qui ne peuvent pas partager une case : $MN(MN-1)$. Taquin : seule la moitié des placements est
+atteignable, soit $181\,440$ états (chiffre de la Lecture 3, slide 8). Missionnaires : 32 tuples, dont certains
+sont interdits.
+
+\exd Un robot se déplace sur une grille $M\times N$. Il doit ramasser 3 colis posés à des endroits fixes, puis
+atteindre la sortie. Un pont, levé au départ, s'abaisse avec un levier et reste abaissé.
+\begin{itemize}
+  \item Ce qui change : la position, chaque colis (ramassé ou non), le pont (levé ou abaissé).
+  \item État : $\langle x, y, c_1, c_2, c_3, \textit{pont}\rangle$. \en{Goal test} : $c_1=c_2=c_3=1$ et $(x,y)$ = sortie.
+  \item Taille : $M\cdot N\cdot 2^{3}\cdot 2 = 16\,MN$. Pour $M=4$, $N=5$ : $320$ états.
+  \item Pas dans l'état : la position des colis, du levier, de la sortie, les murs.
+\end{itemize}
+Retenir seulement le \emph{nombre} de colis ramassés (4 valeurs au lieu de $2^3=8$) ne suffit pas : l'action
+« ramasser » sur une case dépend de \emph{quel} colis manque encore.
+
+\begin{erreur}
+Mettre dans l'état ce qui ne change pas (position de la clé). Oublier un booléen (\textit{doorOpen} : sans lui,
+« ouvrir la porte » ne change rien et on ne sait pas si on peut passer). Additionner les tailles au lieu de les
+multiplier. Compter $k+1$ au lieu de $2^k$ pour $k$ objets distincts. Confondre la taille de l'espace d'états
+avec celle du \en{search tree} ($b^m$).
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:frontier}{Tenir le tableau de la \en{frontier}}
+
+\quand Annale Q14 (3,5 points) et toute question « quel chemin, quel but, quels nœuds sont expansés ». Sert
+aussi à justifier Q9 à Q11 (\en{tree search} contre \en{graph search}). Voir fiches C2 et C3.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item Trois colonnes : nœud retiré, \en{frontier} après expansion, \en{explored}.
+  \item Retirer un nœud selon la règle de l'algorithme : DFS le dernier entré (LIFO), BFS le plus ancien (FIFO),
+        UCS le plus petit $g$, Greedy le plus petit $h$, A* le plus petit $f=g+h$.
+  \item \en{Goal test} sur le nœud retiré. Si c'est un but : stop, on lit le chemin et son coût.
+  \item Sinon, ajouter son état à \en{explored} et générer ses successeurs avec $g(\text{enfant}) =
+        g(\text{parent}) + \text{coût de l'arc}$.
+  \item \en{Graph search} : un état déjà dans \en{explored} n'est jamais remis. Un état déjà dans la
+        \en{frontier} n'est pas rajouté (BFS, DFS, Greedy) ; pour UCS et A*, on garde la copie de plus petit $g$.
+        \en{Tree search} : on rajoute tout, sans rien vérifier.
+  \item Recommencer en 2. \en{Frontier} vide : échec.
+\end{enumerate}
+\end{methode}
+
+\begin{center}
+\begin{minipage}{0.60\linewidth}\centering
+\begin{tikzpicture}[>=Stealth,thick]
+  \node[etat] (S) at (0,0) {S};
+  \node[etat] (A) at (1.9,1.05) {A};
+  \node[etat] (B) at (1.9,-1.05) {B};
+  \node[etat] (C) at (3.8,0) {C};
+  \node[etat] (D) at (5.7,1.05) {D};
+  \node[but]  (G) at (7.4,0) {G};
+  \draw[->] (S) -- node[cout]{4} (A);
+  \draw[->] (S) -- node[cout]{1} (B);
+  \draw[->] (A) -- node[cout]{2} (C);
+  \draw[->] (B) -- node[cout]{1} (C);
+  \draw[->] (C) -- node[cout]{1} (D);
+  \draw[->] (C) -- node[cout]{6} (G);
+  \draw[->] (D) -- node[cout]{2} (G);
+  \draw[->] (B) to[bend right=22] node[cout]{12} (G);
+  \node[hval,left=1pt of S] {$h{=}4$};
+  \node[hval,above=1pt of A] {$h{=}2$};
+  \node[hval,below=1pt of B] {$h{=}3$};
+  \node[hval,above=1pt of C] {$h{=}2$};
+  \node[hval,above=1pt of D] {$h{=}1$};
+  \node[hval,right=1pt of G] {$h{=}0$};
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}{0.38\linewidth}\small
+Départ S, but G. Arcs orientés. Chemins vers G : \mbox{S-B-G} (13), \mbox{S-A-C-G} (12), \mbox{S-A-C-D-G} (9), \mbox{S-B-C-G} (8),
+\textbf{\mbox{S-B-C-D-G} (5, optimal)}. L'heuristique $h$ est admissible et consistante (vérification par la
+méthode~\ref{m:admissible}).
+\end{minipage}
+\end{center}
+
+\exd Les cinq algorithmes en \en{graph search}, \en{goal test} à la sortie de la \en{frontier}.
+\en{Explored} est la liste des états déjà retirés : la colonne n'est écrite que pour UCS.
+
+{\small
+\noindent
+\begin{minipage}[t]{0.5\linewidth}
+\textbf{DFS} (pile : les enfants passent devant)\par\smallskip
+\begin{tabular}{@{}cll@{}}
+\toprule
+ & Retiré & \en{Frontier} après expansion \\
+\midrule
+1 & \nd{S}{S} & \nd{A}{SA}, \nd{B}{SB} \\
+2 & \nd{A}{SA} & \nd{C}{SAC}, \nd{B}{SB} \\
+3 & \nd{C}{SAC} & \nd{D}{SACD}, \nd{G}{SACG}, \nd{B}{SB} \\
+4 & \nd{D}{SACD} & \nd{G}{SACG}, \nd{B}{SB} \\
+5 & \nd{G}{SACG} & \textbf{but} : S-A-C-G, coût 12 \\
+\bottomrule
+\end{tabular}\par
+\note{étape 4 : D génère G, déjà dans la \en{frontier}, non rajouté.}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}
+\textbf{BFS} (file : les enfants vont au fond)\par\smallskip
+\begin{tabular}{@{}cll@{}}
+\toprule
+ & Retiré & \en{Frontier} après expansion \\
+\midrule
+1 & \nd{S}{S} & \nd{A}{SA}, \nd{B}{SB} \\
+2 & \nd{A}{SA} & \nd{B}{SB}, \nd{C}{SAC} \\
+3 & \nd{B}{SB} & \nd{C}{SAC}, \nd{G}{SBG} \\
+4 & \nd{C}{SAC} & \nd{G}{SBG}, \nd{D}{SACD} \\
+5 & \nd{G}{SBG} & \textbf{but} : S-B-G, coût 13 \\
+\bottomrule
+\end{tabular}\par
+\note{étape 3 : C déjà dans la \en{frontier} ; étape 4 : G aussi.}
+\end{minipage}
+
+\medskip\noindent
+\textbf{UCS} (file de priorité sur $g$)\par\smallskip\noindent
+\begin{tabularx}{\linewidth}{@{}cl>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+ & Retiré & \en{Frontier} après expansion (triée par $g$) & \en{Explored} \\
+\midrule
+1 & \nd{S}{S} 0 & \nd{B}{SB} 1, \nd{A}{SA} 4 & S \\
+2 & \nd{B}{SB} 1 & \nd{C}{SBC} 2, \nd{A}{SA} 4, \nd{G}{SBG} 13 & S, B \\
+3 & \nd{C}{SBC} 2 & \nd{D}{SBCD} 3, \nd{A}{SA} 4, \nd{G}{SBCG} 8 \note{G : 8 remplace 13} & S, B, C \\
+4 & \nd{D}{SBCD} 3 & \nd{A}{SA} 4, \nd{G}{SBCDG} 5 \note{G : 5 remplace 8} & S, B, C, D \\
+5 & \nd{A}{SA} 4 & \nd{G}{SBCDG} 5 \note{A génère C avec $g=6$ : C est dans explored, ignoré} & S, B, C, D, A \\
+6 & \nd{G}{SBCDG} 5 & \textbf{but} : S-B-C-D-G, coût 5 & \\
+\bottomrule
+\end{tabularx}
+
+\medskip\noindent
+\begin{minipage}[t]{0.40\linewidth}
+\textbf{Greedy} (priorité $h$)\par\smallskip
+\begin{tabular}{@{}cll@{}}
+\toprule
+ & Retiré & \en{Frontier} (triée par $h$) \\
+\midrule
+1 & S 4 & A 2, B 3 \\
+2 & \nd{A}{SA} 2 & \nd{C}{SAC} 2, B 3 \\
+3 & \nd{C}{SAC} 2 & \nd{G}{SACG} 0, D 1, B 3 \\
+4 & \nd{G}{SACG} 0 & \textbf{but} : S-A-C-G, 12 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.59\linewidth}
+\textbf{A*} (priorité $f=g+h$)\par\smallskip
+\begin{tabular}{@{}cll@{}}
+\toprule
+ & Retiré & \en{Frontier} (triée par $f$) \\
+\midrule
+1 & S $0{+}4{=}4$ & \nd{B}{SB} $1{+}3{=}4$, \nd{A}{SA} $4{+}2{=}6$ \\
+2 & \nd{B}{SB} 4 & \nd{C}{SBC} $2{+}2{=}4$, A 6, \nd{G}{SBG} $13{+}0{=}13$ \\
+3 & \nd{C}{SBC} 4 & \nd{D}{SBCD} $3{+}1{=}4$, A 6, \nd{G}{SBCG} $8{+}0{=}8$ \\
+4 & \nd{D}{SBCD} 4 & \nd{G}{SBCDG} $5{+}0{=}5$, A 6 \\
+5 & \nd{G}{SBCDG} 5 & \textbf{but} : S-B-C-D-G, coût 5 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+}
+
+\medskip
+UCS et A* trouvent le chemin optimal. A* n'expanse jamais A ($f(A)=6 > \Cstar = 5$) : 4 expansions contre 5
+pour UCS. Greedy suit $h$ sans regarder $g$ et paie 12. BFS minimise le nombre d'arcs (2), pas le coût.
+
+\textbf{Ce qui change en \en{tree search} ou avec l'autre \en{goal test}.}
+{\small
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \en{Graph search}, test à la sortie & \en{Tree search}, test à la sortie & Test à la génération \\
+\midrule
+DFS & S-A-C-G, 12 (4 exp.) & \textbf{S-A-C-D-G, 9} : D rajoute \nd{G}{SACDG} devant, il sort avant \nd{G}{SACG}
+    & S-A-C-G, 12 (3 exp.) : stop quand C génère G \\
+BFS & S-B-G, 13 (4 exp.) & S-B-G, 13 (5 exp. : C sort deux fois) & S-B-G, 13 (3 exp.) : stop quand B génère G \\
+UCS & S-B-C-D-G, 5 (5 exp.) & même résultat ; G 8, G 13 et \nd{C}{SAC} 6 restent en doublon & \textbf{faux} : S-B-G, 13 \\
+Greedy & S-A-C-G, 12 (3 exp.) & même résultat & sans objet \\
+A* & S-B-C-D-G, 5 (4 exp.) & même résultat & \textbf{faux} : S-B-G, 13 \\
+\bottomrule
+\end{tabularx}
+\end{center}}
+
+Si on ajoute un arc C $\to$ A (cycle), DFS en \en{tree search} boucle : S, A, C, A, C, \dots{} et ne termine pas.
+En \en{graph search}, A est dans \en{explored}, rien ne change. C'est l'argument de Q11 : sans but
+atteignable, seules les versions \en{graph search} s'arrêtent à coup sûr sur un graphe fini. Le tableau, lui,
+illustre Q10 : BFS et DFS ne sont pas optimaux quand les coûts diffèrent ; UCS et A* avec $h=0$ le sont.
+
+% À VÉRIFIER : Lecture 2, pseudo-codes slides 56 et 69 (goal test sur l'enfant, « not in explored or frontier »)
+% contre exemples déroulés slides 45-54 et 60-67 (goal test sur le noeud retiré ; slide 67, la liste {G, F, H, G}
+% contient G deux fois).
+\begin{alerte}
+La Lecture 2 contient deux conventions de \en{goal test}. Les pseudo-codes de DFS et BFS (slides 56 et 69) testent
+l'enfant \textbf{à la génération}, avant de l'insérer. Les exemples déroulés du même cours (slides 45--54 et
+60--67 : « G is goal » quand G \emph{sort}), UCS (slide 110), A* (Lecture 3, slide 26 : « \en{only stop when we
+dequeue a goal} ») et l'annale Q14 testent \textbf{à la sortie}. Pour BFS et DFS avec un seul but, le chemin rendu
+est le même, seul le nombre d'expansions change (tableau ci-dessus). Pour UCS et A*, tester à la génération est
+une erreur. À l'examen : test à la sortie, sauf consigne contraire. Autre écart : slide 67, la liste
+$\{G, F, H, G\}$ garde G en double, alors que le pseudo-code interdit un état déjà dans la \en{frontier}. Le
+chemin rendu ne change pas. Enfin, les slides écrivent la pile de DFS avec le sommet à droite ($\{C, B, A\}$,
+A sort) ; ici le prochain nœud est à gauche.
+\end{alerte}
+
+\begin{erreur}
+Trier la \en{frontier} par le coût du dernier arc au lieu de $g$ cumulé. Trier A* par $h$ (c'est Greedy) ou
+Greedy par $f$. Arrêter UCS ou A* dès qu'un but apparaît dans la \en{frontier}. Oublier de remplacer un nœud de
+la \en{frontier} quand on trouve un $g$ plus petit. Donner le chemin sans le coût, ou le coût $f$ au lieu de $g$.
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:buts}{« Quels buts peuvent être renvoyés ? » avec ex æquo cassés au hasard}
+
+\quand Annale Q14 : plusieurs buts, plusieurs heuristiques, « \en{if there is a tie on the frontier, assume the
+tie is broken randomly} ». Question à réponses multiples : une case fausse annule une case juste.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item Lister les chemins vers chaque but, avec leur nombre d'arcs et leur coût.
+  \item \textbf{DFS} : tout but atteignable peut sortir. Il suffit de donner, pour chaque but, une suite de choix
+        qui plonge vers lui (suivre un chemin le plus court en nombre d'arcs).
+  \item \textbf{BFS} : seuls les buts de profondeur minimale (en nombre d'arcs) peuvent sortir.
+  \item \textbf{UCS} : seuls les buts de coût minimal. S'il y en a plusieurs de même coût, chacun est possible.
+  \item \textbf{Greedy} et \textbf{A*} : dérouler le tableau (méthode~\ref{m:frontier}). À chaque ex æquo sur la
+        valeur minimale, ouvrir un cas par nœud ex æquo et suivre chaque cas jusqu'au but.
+  \item Cocher un but seulement si un scénario précis y mène. Les buts valent $h=0$ : dès qu'un but entre dans
+        la \en{frontier} de Greedy, il sort au coup suivant (sauf ex æquo à 0).
+\end{enumerate}
+\end{methode}
+
+\begin{center}
+\begin{minipage}{0.56\linewidth}\centering
+\begin{tikzpicture}[>=Stealth,thick]
+  \node[etat] (S) at (0,0) {S};
+  \node[etat] (A) at (-2.2,-1.1) {A};
+  \node[etat] (B) at (0,-1.1) {B};
+  \node[etat] (C) at (2.2,-1.1) {C};
+  \node[but,font=\scriptsize] (G1) at (-3.3,-2.5) {G1};
+  \node[etat] (D) at (-1.1,-2.5) {D};
+  \node[but,font=\scriptsize] (G2) at (-1.1,-3.9) {G2};
+  \node[but,font=\scriptsize] (G3) at (2.2,-2.5) {G3};
+  \draw[->] (S) -- node[cout]{2} (A);
+  \draw[->] (S) -- node[cout]{2} (B);
+  \draw[->] (S) -- node[cout]{4} (C);
+  \draw[->] (A) -- node[cout]{7} (G1);
+  \draw[->] (A) -- node[cout]{3} (D);
+  \draw[->] (B) -- node[cout]{1} (D);
+  \draw[->] (D) -- node[cout]{3} (G2);
+  \draw[->] (C) -- node[cout]{2} (G3);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}{0.42\linewidth}\small\centering
+\begin{tabular}{lcc}
+\toprule
+Nœud & $H_1$ & $H_2$ \\
+\midrule
+S & 5 & 6 \\
+A & 5 & 3 \\
+B & 3 & 3 \\
+C & 2 & 4 \\
+D & 2 & 1 \\
+G1, G2, G3 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+
+\medskip
+\begin{tabular}{lcc}
+\toprule
+Chemin & Arcs & Coût \\
+\midrule
+S-A-G1 & 2 & 9 \\
+S-A-D-G2 & 3 & 8 \\
+S-B-D-G2 & 3 & 6 \\
+S-C-G3 & 2 & 6 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{center}
+
+\exd Graphe et heuristiques ci-dessus. \en{Goal test} à la sortie.
+\begin{itemize}
+  \item \textbf{DFS : G1, G2, G3.} S puis A puis G1 ; S puis B, D, G2 ; S puis C puis G3.
+  \item \textbf{BFS : G1, G3.} Ils sont à 2 arcs, G2 est à 3 arcs. Selon l'ordre des enfants de S, G1 ou G3 entre
+        en premier dans la file. G2 ne peut pas sortir avant eux.
+  \item \textbf{UCS : G2, G3.} Après S : A~2, B~2, C~4. Une fois A et B sortis (dans un ordre ou l'autre) : D~3
+        (par B), G1~9. D sort : G2~6. C sort : G3~6. Il reste G2~6, G3~6, G1~9 : ex æquo, G2 ou G3. Jamais G1.
+  \item \textbf{Greedy $H_1$ : G3.} Après S : C~2, B~3, A~5. C sort, G3 entre avec $h=0$ et sort. Aucun ex æquo.
+  \item \textbf{Greedy $H_2$ : G1, G2.} Après S : A~3, B~3, C~4, ex æquo entre A et B. Si A sort : G1~0 entre et sort.
+        Si B sort : D~1 entre, sort, G2~0 entre et sort. C ne sort jamais, donc pas G3.
+  \item \textbf{A* $H_1$ : G2, G3.} $f(A)=2{+}5=7$, $f(B)=2{+}3=5$, $f(C)=4{+}2=6$. B sort : D~$3{+}2=5$. D sort :
+        G2~$6{+}0=6$. Restent C~6, G2~6, A~7 : ex æquo. Si G2 sort, c'est G2. Si C sort, G3~6 entre, puis ex æquo
+        entre G2 et G3.
+  \item \textbf{A* $H_2$ : G2.} $f(A)=5$, $f(B)=5$, $f(C)=4{+}4=8$. Dans les deux ordres, D finit avec $g=3$,
+        $f=4$ (par B), puis G2 ($f=6$) sort avant C~8 et G1~9.
+\end{itemize}
+$H_1$ est admissible et consistante : A* ne rend que des buts de coût optimal (6), ici deux. $H_2$ surestime en C
+($H_2(C)=4 > \hstar(C)=2$) : G3, pourtant optimal, ne sort jamais.
+
+\begin{erreur}
+Répondre « le but optimal » pour tous les algorithmes. Oublier qu'un ex æquo entre un but et un autre nœud
+ouvre deux cas. Pour BFS, raisonner sur le coût au lieu du nombre d'arcs. Pour Greedy, additionner $g$.
+Cocher au jugé : une case fausse coûte une case juste.
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:admissible}{Vérifier qu'une heuristique est admissible et consistante}
+
+\quand Annale Q6, Q13 (définitions) et Q15 (calcul). Exercice de la Lecture 3, slide 53 :
+« \en{Is $h(n)$ admissible? Is $h(n)$ consistent?} ». Voir fiche C3, \en{admissible} et \en{consistent}.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item Calculer $\hstar(n)$, le vrai coût de $n$ au but le plus proche, en \textbf{remontant depuis les buts} :
+        $\hstar(\text{but})=0$, puis $\hstar(n)=\min_{n\to n'}\bigl[c(n,n')+\hstar(n')\bigr]$, des nœuds proches du
+        but vers le départ.
+  \item \textbf{Admissible} : $h(n)\le\hstar(n)$ pour \emph{tout} nœud. Un seul dépassement suffit à dire non.
+  \item \textbf{Consistante} : pour \emph{chaque arc} $n\to n'$, $h(n)\le c(n,n')+h(n')$. Un seul arc fautif
+        suffit à dire non. Sur un graphe non orienté, tester l'arête dans les deux sens.
+  \item Raccourcis : consistante (avec $h=0$ aux buts) $\Rightarrow$ admissible. Donc non admissible
+        $\Rightarrow$ non consistante. La réciproque est fausse (exemple ci-dessous).
+\end{enumerate}
+\end{methode}
+
+\begin{center}
+\begin{minipage}{0.47\linewidth}\centering
+\begin{tikzpicture}[>=Stealth,thick]
+  \node[etat] (S) at (0,0) {S};
+  \node[etat] (A) at (1.8,1.0) {A};
+  \node[etat] (B) at (1.8,-1.0) {B};
+  \node[etat] (C) at (3.6,0) {C};
+  \node[but]  (G) at (5.4,0) {G};
+  \draw[->] (S) -- node[cout]{2} (A);
+  \draw[->] (S) -- node[cout]{3} (B);
+  \draw[->] (A) -- node[cout]{1} (C);
+  \draw[->] (B) -- node[cout]{2} (C);
+  \draw[->] (C) -- node[cout]{4} (G);
+  \draw[->] (B) to[bend right=25] node[cout]{8} (G);
+  \node[hval,left=1pt of S] {$h{=}4$};
+  \node[hval,above=1pt of A] {$h{=}5$};
+  \node[hval,below=1pt of B] {$h{=}1$};
+  \node[hval,above=1pt of C] {$h{=}1$};
+  \node[hval,above=1pt of G] {$h{=}0$};
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}{0.51\linewidth}\small\centering
+\begin{tabular}{lccccc}
+\toprule
+ & S & A & B & C & G \\
+\midrule
+$\hstar$ & 7 & 5 & 6 & 4 & 0 \\
+$h$ & 4 & 5 & 1 & 1 & 0 \\
+$h\le\hstar$ ? & \ok & \ok & \ok & \ok & \ok \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+$\hstar(C)=4$ ; $\hstar(A)=1+4$ ; $\hstar(B)=\min(2+4,\,8)$ ;\\ $\hstar(S)=\min(2+5,\,3+6)$.
+\end{minipage}
+\end{center}
+
+\exd \textbf{Admissible} : oui (tableau). \textbf{Consistante} : on teste les six arcs.
+{\small
+\begin{center}
+\begin{tabular}{lcccccc}
+\toprule
+Arc & S$\to$A & S$\to$B & A$\to$C & B$\to$C & B$\to$G & C$\to$G \\
+\midrule
+$h(n)\le c+h(n')$ ? & $4\le 2{+}5$ & $4\le 3{+}1$ & $\mathbf{5\le 1{+}1}$ & $1\le 2{+}1$ & $1\le 8{+}0$ & $1\le 4{+}0$ \\
+ & \ok & \ok & \textbf{non} & \ok & \ok & \ok \\
+\bottomrule
+\end{tabular}
+\end{center}}
+$h$ est admissible mais pas consistante : l'arc A$\to$C coûte 1 et $h$ chute de 4.
+
+\textbf{Conséquence pour A* \en{graph search}} (version à \en{closed set} de la Lecture 3, slides 38--40 : un
+état expansé n'est jamais réexpansé).
+{\small
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}cl>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+ & Retiré & \en{Frontier} après expansion (triée par $f$) & \en{Explored} \\
+\midrule
+1 & S $0{+}4{=}4$ & \nd{B}{SB} $3{+}1{=}4$, \nd{A}{SA} $2{+}5{=}7$ & S \\
+2 & \nd{B}{SB} 4 & \nd{C}{SBC} $5{+}1{=}6$, \nd{A}{SA} 7, \nd{G}{SBG} $11{+}0{=}11$ & S, B \\
+3 & \nd{C}{SBC} 6 & \nd{A}{SA} 7, \nd{G}{SBCG} $9{+}0{=}9$ \note{9 remplace 11} & S, B, C \\
+4 & \nd{A}{SA} 7 & \nd{G}{SBCG} 9 \note{A génère C avec $g=3$, mais C est dans explored : ignoré} & S, B, C, A \\
+5 & \nd{G}{SBCG} 9 & \textbf{but} : S-B-C-G, coût 9. L'optimal est S-A-C-G, coût 7. & \\
+\bottomrule
+\end{tabularx}
+\end{center}}
+C a été expansé d'abord par le mauvais chemin ($g=5$), parce que $h(A)=5$ a retardé A. Signe visible :
+$f$ \emph{décroît} le long de S-A-C ($f(A)=7$, puis $f(C)=3{+}1=4$). Avec une heuristique consistante, $f$ ne
+décroît jamais le long d'un chemin et le premier passage par un état est le bon.
+\begin{itemize}
+  \item A* \en{tree search} avec ce $h$ : \nd{C}{SAC} $3{+}1{=}4$ est rajouté à l'étape 4, puis \nd{G}{SACG} 7 sort
+        avant \nd{G}{SBCG} 9. Résultat optimal (7), car $h$ est admissible.
+  \item Algorithme A* de la slide 54 (un nœud de CLOSED repasse dans OPEN si on lui trouve un $g$ plus petit) :
+        C est rouvert, résultat 7, mais C est expansé deux fois.
+  \item En corrigeant $h(A)=2$, $h$ devient consistante et la version à \en{closed set} rend 7.
+\end{itemize}
+
+\begin{erreur}
+Comparer $h(n)$ au coût d'un seul arc sortant, ou au coût d'un chemin quelconque, au lieu de $\hstar(n)$ (le
+plus court). Ne tester la consistance que le long du chemin optimal. Conclure « consistante » parce que
+« admissible ». Écrire l'inégalité à l'envers : c'est le nœud de \emph{départ} de l'arc qui est à gauche.
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:intervalle}{Trouver l'intervalle des valeurs manquantes de $h$}
+
+\quand Annale Q15 (2 points) : « \en{determine the possible range for each missing heuristic value so that the
+heuristic is admissible and consistent. If this isn't possible, write so} ».
+
+\begin{methode}[Recette, pour chaque inconnue $h(X)$]
+\begin{enumerate}
+  \item \textbf{Borne inférieure, par les prédécesseurs.} Chaque arc $P\to X$ impose $h(P)\le c(P,X)+h(X)$, donc
+        $h(X)\ge h(P)-c(P,X)$. Garder le \textbf{maximum} (et au moins 0).
+  \item \textbf{Borne supérieure, par les successeurs.} Chaque arc $X\to Y$ impose $h(X)\le c(X,Y)+h(Y)$. Garder
+        le \textbf{minimum}.
+  \item Conclure : borne inf $<$ borne sup, un intervalle ; égales, une seule valeur ; borne inf $>$ borne sup,
+        \textbf{impossible}.
+  \item L'admissibilité n'ajoute rien : la borne du point 2 est déjà $\le\hstar(X)$ quand les valeurs voisines
+        sont admissibles. Vérifier une fois les arcs entre nœuds connus.
+\end{enumerate}
+\end{methode}
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth,thick,
+  hn/.style={circle,draw,minimum size=9.5mm,inner sep=0pt,font=\scriptsize,align=center}]
+  \node[hn] (S) at (0,0) {S\\$h{=}10$};
+  \node[hn] (A) at (2.4,1.3) {A\\$h{=}?$};
+  \node[hn] (B) at (2.4,-1.3) {B\\$h{=}7$};
+  \node[hn] (C) at (4.9,1.3) {C\\$h{=}5$};
+  \node[hn] (D) at (4.9,0) {D\\$h{=}?$};
+  \node[hn] (E) at (4.9,-2.0) {E\\$h{=}?$};
+  \node[hn] (F) at (7.4,-1.3) {F\\$h{=}3$};
+  \node[hn,double,double distance=1pt] (G) at (9.8,0) {G\\$h{=}0$};
+  \draw[->] (S) -- node[cout]{2} (A);
+  \draw[->] (S) -- node[cout]{3} (B);
+  \draw[->] (A) -- node[cout]{3} (C);
+  \draw[->] (A) to[bend left=38] node[cout]{9} (G);
+  \draw[->] (B) -- node[cout]{2} (D);
+  \draw[->] (B) -- node[cout]{1} (E);
+  \draw[->] (C) -- node[cout]{1} (D);
+  \draw[->] (D) -- node[cout]{3} (F);
+  \draw[->] (D) -- node[cout]{6} (G);
+  \draw[->] (E) -- node[cout]{2} (F);
+  \draw[->] (F) -- node[cout]{5} (G);
+\end{tikzpicture}
+\end{center}
+
+\exd Trois inconnues : $h(A)$, $h(D)$, $h(E)$. Aucune n'est voisine d'une autre inconnue.
+{\small
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}c>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+ & Borne inférieure (prédécesseurs) & Borne supérieure (successeurs) & Réponse \\
+\midrule
+A & S$\to$A : $h(A)\ge 10-2=8$ & A$\to$C : $h(A)\le 3+5=8$ ; A$\to$G : $h(A)\le 9+0=9$ & $h(A)=8$ \\
+D & B$\to$D : $h(D)\ge 7-2=5$ ; C$\to$D : $h(D)\ge 5-1=4$ & D$\to$F : $h(D)\le 3+3=6$ ; D$\to$G : $h(D)\le 6+0=6$ & $5\le h(D)\le 6$ \\
+E & B$\to$E : $h(E)\ge 7-1=6$ & E$\to$F : $h(E)\le 2+3=5$ & \textbf{impossible} \\
+\bottomrule
+\end{tabularx}
+\end{center}}
+Pour E : il faudrait $6\le h(E)\le 5$. Les valeurs données sont pourtant toutes admissibles ($h(B)=7\le
+\hstar(B)=8$, $h(F)=3\le\hstar(F)=5$) : c'est la consistance le long de B$\to$E$\to$F qui échoue, car
+$h(B)=7 > 1+2+h(F)=6$. Contrôle des arcs connus : S$\to$B, $10\le 3+7$ ; F$\to$G, $3\le 5+0$.
+
+\begin{erreur}
+Inverser les deux bornes (prédécesseur $\Rightarrow$ borne \emph{inf}, successeur $\Rightarrow$ borne \emph{sup}).
+Prendre le min des bornes inférieures ou le max des bornes supérieures. Oublier un arc entrant ou sortant
+(compter les flèches autour du nœud). Répondre un intervalle vide au lieu d'écrire « \en{not possible} ».
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:dominance}{Comparer deux heuristiques}
+
+\quand Question de cours sur la \en{dominance} (Lecture 3, slide 50) ; choix entre deux colonnes d'un tableau
+d'heuristiques comme celui de Q14. Voir fiche C3, \en{dominance}.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item Vérifier que les deux heuristiques sont admissibles (méthode~\ref{m:admissible}). Sinon la comparaison
+        par dominance ne s'applique pas.
+  \item Comparer nœud par nœud. Si $h_a(n)\ge h_b(n)$ pour \emph{tout} $n$, $h_a$ \textbf{domine} $h_b$ : elle est
+        meilleure pour la recherche.
+  \item Si aucune ne domine, prendre $h(n)=\max\{h_a(n),h_b(n)\}$ : admissible, et elle domine les deux.
+  \item Repères : $h=0$ est admissible et donne UCS ; $h=\hstar$ est la meilleure possible.
+\end{enumerate}
+\end{methode}
+
+\exd Sur le graphe de la méthode~\ref{m:frontier}, $\Cstar=5$. Nombre d'expansions de A* \en{graph search} :
+{\small
+\begin{center}
+\begin{tabular}{lcccccl}
+\toprule
+ & S & A & B & C & D & Expansions de A* \\
+\midrule
+$\hstar$ & 5 & 5 & 4 & 3 & 2 & 4 (S, B, C, D) \\
+$h_0=0$ & 0 & 0 & 0 & 0 & 0 & 5 (S, B, C, D, A) : c'est UCS \\
+$h_1$ & 4 & 2 & 3 & 2 & 1 & 4 (S, B, C, D) \\
+$h_2$ & 4 & 0 & 4 & 3 & 2 & 5 (S, A, B, C, D) \\
+$\max(h_1,h_2)$ & 4 & 2 & 4 & 3 & 2 & 4 (S, B, C, D) \\
+\bottomrule
+\end{tabular}
+\end{center}}
+$h_1$ et $h_2$ sont admissibles. Aucune ne domine l'autre : $h_1(A)>h_2(A)$ mais $h_2(B)>h_1(B)$. Avec $h_2$,
+$f(A)=4+0=4$ passe avant $f(B)=1+4=5$ : A est expansé pour rien. Le max corrige ce défaut. Exemple du cours :
+au taquin, la distance de Manhattan domine le nombre de tuiles mal placées.
+
+\begin{erreur}
+Dire qu'une heuristique « plus grande » est meilleure sans vérifier qu'elle est admissible. Conclure à une
+dominance sur un seul nœud. Prendre la \emph{somme} de deux heuristiques admissibles : elle peut surestimer (hors cours).
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:hill}{Hill climbing sur une courbe ou un tableau de valeurs}
+
+\quand Annale Q19 (départ menant à une solution sous-optimale) et Q24 (\en{shoulder} contre \en{flat local
+maximum}, avec dessin), 1,5 point chacune ; quiz de la Lecture 4, slide 20. Voir fiche C4.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item Depuis l'état courant, regarder la valeur des voisins (sur une courbe : à gauche et à droite).
+  \item Aller au \textbf{meilleur voisin} s'il est \textbf{strictement meilleur}. Sinon, s'arrêter.
+  \item Sur une courbe : on monte la pente sur laquelle on se trouve, jusqu'à son sommet.
+  \item \textbf{Bassins d'attraction} : couper l'axe à chaque creux. Tous les points entre deux creux mènent au
+        sommet qui se trouve entre eux.
+  \item Départ sous-optimal : n'importe quel point \emph{hors} du bassin du \en{global maximum}. Courbe à un
+        seul sommet : « \en{Not possible} ».
+  \item Plateau : regarder ses deux extrémités. Une sortie qui monte : \en{shoulder}. Aucune : \en{flat local
+        maximum}.
+\end{enumerate}
+\end{methode}
+
+\begin{center}
+\begin{tikzpicture}[x=0.92cm,y=0.27cm,>=Stealth]
+  \draw[->] (0.4,0) -- (17,0) node[above left,font=\scriptsize] {état $x$};
+  \draw[->] (0.4,0) -- (0.4,11.2) node[right,font=\scriptsize] {valeur $f(x)$};
+  \foreach \x in {1,...,16} \node[font=\scriptsize,below] at (\x,0) {\x};
+  \draw[thick] (1,1)--(2,3)--(3,5)--(4,4)--(5,2)--(6,3)--(7,6)--(8,6)--(9,6)--(10,8)--(11,9)--(12,6)--(13,3)--(14,5)--(15,5)--(16,2);
+  \foreach \x/\y in {1/1,2/3,3/5,4/4,5/2,6/3,7/6,8/6,9/6,10/8,11/9,12/6,13/3,14/5,15/5,16/2}
+    {\fill (\x,\y) circle (1.4pt); \node[font=\tiny,above=1pt] at (\x,\y) {\y};}
+  \node[font=\scriptsize,text=blue!60!black,above=8pt] at (3,5) {\en{local maximum}};
+  \draw[very thick,blue!70!black] (7,6)--(9,6);
+  \node[font=\scriptsize,text=blue!70!black,above=8pt] at (7.25,6) {\en{shoulder}};
+  \draw[->,blue!70!black,thick] (9.12,6.5) -- (9.88,8.1);
+  \node[font=\tiny,text=blue!70!black,anchor=east] at (9.5,9.0) {\en{uphill exit}};
+  \node[font=\scriptsize,text=green!40!black,above=8pt] at (11,9) {\en{global maximum}};
+  \draw[very thick,red!75!black] (14,5)--(15,5);
+  \node[font=\scriptsize,text=red!75!black,above=16pt] at (14.5,5) {\en{flat local maximum}};
+  \node[font=\tiny,text=red!75!black,above=9pt] at (14.5,5) {\en{no uphill exit}};
+  % bassins
+  \draw[|-|,blue!60!black] (1,-2.9) -- node[below,font=\tiny]{vers $x=3$} (5.4,-2.9);
+  \draw[|-|,blue!70!black] (5.6,-2.9) -- node[below,font=\tiny]{bloqué sur le plateau} (8.4,-2.9);
+  \draw[|-|,green!40!black] (8.6,-2.9) -- node[below,font=\tiny]{vers $x=11$ (global)} (13.4,-2.9);
+  \draw[|-|,red!75!black] (13.6,-2.9) -- node[below,font=\tiny]{bloqué en 14 ou 15} (16,-2.9);
+\end{tikzpicture}
+\end{center}
+
+\exd États $x=1,\dots,16$, voisins $x-1$ et $x+1$, valeurs sur la figure. On maximise.
+\begin{itemize}
+  \item Depuis $x=1$ : $1\to2\to3$, arrêt en 3 ($f=5$, ses voisins valent 3 et 4). Depuis $x=5$ : ses voisins
+        valent 4 (à gauche) et 3 (à droite), on va en $x=4$, puis $x=3$. Bassin du \en{local maximum} : $\{1,\dots,5\}$.
+  \item Depuis $x=6$ : $6\to7$, puis arrêt. Les voisins de 7 valent 3 et 6, aucun n'est strictement meilleur.
+        Depuis $x=8$ : arrêt immédiat. On est bloqué sur le plateau $\{7,8,9\}$ alors qu'il a une sortie.
+  \item Depuis $x=9$ : le voisin 10 vaut $8>6$, donc $9\to10\to11$. Depuis $x=13$ : $13\to12\to11$. Bassin du
+        \en{global maximum} ($f=9$) : $\{9,\dots,13\}$.
+  \item Depuis $x=16$ : $16\to15$, arrêt. Depuis $x=14$ : arrêt.
+\end{itemize}
+\textbf{Réponse type Q19.} Tout départ dans $\{1,\dots,8\}\cup\{14,15,16\}$ mène à une solution sous-optimale.
+On trace le trait vertical depuis un tel point, par exemple $x=2$.
+
+\textbf{Réponse type Q24.} Un plateau est une zone plate. $\{7,8,9\}$ est un \en{shoulder} : une extrémité a un
+voisin plus haut ($x=10$), le progrès reste possible. $\{14,15\}$ est un \en{flat local maximum} : les voisins
+des deux extrémités sont plus bas ($f(13)=3$, $f(16)=2$), aucune sortie ne monte. Avec des \en{sideways moves}
+(déplacements à valeur égale), on peut traverser le \en{shoulder} de 7 vers 9, puis monter en 11. Sur le
+\en{flat local maximum}, ils tournent en rond : il faut borner leur nombre.
+
+\begin{erreur}
+Sauter par-dessus un creux : hill climbing ne voit que ses voisins immédiats. Accepter un voisin \emph{égal}
+dans la version de base. Confondre \en{shoulder} et \en{flat local maximum} : la différence est l'existence
+d'une sortie montante. Chercher un départ sous-optimal sur une courbe à un seul sommet.
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:sa}{Simulated annealing : décider si un coup est accepté}
+
+\quand Annale Q20 (propriété). Calcul probable : « le candidat est-il accepté ? » avec $\Delta E$, $T$ et un
+tirage $u$ (question Q5 du Lab 3). Voir fiche C4, \en{simulated annealing}.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item Calculer la \textbf{dégradation} $d$ : en \textbf{minimisation}, $d=\Delta E=E_{\text{new}}-
+        E_{\text{current}}$ ; en \textbf{maximisation}, $d=V_{\text{current}}-V_{\text{new}}$. Dans les deux cas,
+        $d>0$ veut dire « le candidat est moins bon ».
+  \item $d\le 0$ (meilleur ou égal) : \textbf{accepté}, probabilité 1. Ni $T$ ni $u$ ne servent.
+  \item $d>0$ : $P(\text{accept})=e^{-d/T}$. Tirer $u\sim\mathcal{U}(0,1)$ : accepté si $u<e^{-d/T}$.
+  \item Sans calculatrice : calculer $d/T$, puis utiliser $e^{-0{,}1}\approx0{,}90$, $e^{-0{,}5}\approx0{,}61$,
+        $e^{-1}\approx0{,}37$, $e^{-2}\approx0{,}14$, $e^{-3}\approx0{,}05$, $e^{-5}\approx0{,}007$.
+        Ou comparer $d/T$ à $\ln(1/u)$ : pour $u=0{,}5$, accepté si $d/T<0{,}69$.
+  \item Refroidissement géométrique : $T_{\text{new}}=\alpha\,T_{\text{old}}$, $0<\alpha<1$.
+\end{enumerate}
+\end{methode}
+
+\exd Minimisation (longueur d'un tour, courant $=100$), puis maximisation (valeur courante $=50$).
+{\small
+\begin{center}
+\begin{tabular}{clccccccl}
+\toprule
+ & Sens & Candidat & $T$ & $u$ & $d$ & $d/T$ & $e^{-d/T}$ & Décision \\
+\midrule
+1 & min & 96 & 10 & & $-4$ & & 1 & accepté (meilleur) \\
+2 & min & 105 & 10 & 0,50 & 5 & 0,5 & 0,61 & accepté : $0{,}50<0{,}61$ \\
+3 & min & 105 & 1 & 0,50 & 5 & 5 & 0,007 & rejeté \\
+4 & min & 120 & 10 & 0,20 & 20 & 2 & 0,14 & rejeté : $0{,}20>0{,}14$ \\
+5 & min & 110 & 10 & 0,30 & 10 & 1 & 0,37 & accepté : $0{,}30<0{,}37$ \\
+6 & max & 53 & 3 & & $-3$ & & 1 & accepté (meilleur) \\
+7 & max & 47 & 3 & 0,40 & 3 & 1 & 0,37 & rejeté : $0{,}40>0{,}37$ \\
+8 & max & 47 & 30 & 0,40 & 3 & 0,1 & 0,90 & accepté \\
+\bottomrule
+\end{tabular}
+\end{center}}
+Lignes 2 et 3 : même candidat, mais $T$ divisé par 10 fait passer la probabilité de 0,61 à 0,007. Lignes 7 et 8 :
+l'inverse. $T$ grand : presque tout est accepté (exploration, marche aléatoire). $T$ proche de 0 : seuls les
+coups meilleurs passent (comportement de hill climbing). À $T$ fixé, plus $d$ est grand, moins le coup passe.
+Avec $T_0=40$ et $\alpha=0{,}5$ : $T=40,\,20,\,10,\,5$.
+
+% À VÉRIFIER : Lecture 4, slide 25 (pseudo-code) : Delta E = VALUE(current) - VALUE(next), « if Delta E > 0 then
+% current <- next else current <- next only with probability e^{-Delta E / T} ». Signe incohérent avec la slide 24
+% et avec l'encadré de la même slide (« move to it for sure if it has higher value »).
+\begin{alerte}
+Lecture 4, slide 25 : le pseudo-code pose $\Delta E=\textsc{Value}(\textit{current})-\textsc{Value}(\textit{next})$,
+accepte si $\Delta E>0$, sinon avec probabilité $e^{-\Delta E/T}$. Avec ce signe, la branche « sinon » a
+$\Delta E\le0$, donc $e^{-\Delta E/T}\ge1$ : ce n'est pas une probabilité. Et l'encadré de la même slide dit
+« \en{move to it for sure if it has higher value} », ce qui est le signe opposé. La slide 24 est cohérente
+(minimisation, $\Delta E=E_{\text{new}}-E_{\text{current}}$, $P=1$ si $\Delta E\le0$, $e^{-\Delta E/T}$ sinon) : c'est
+elle qu'on applique, comme au Lab 3.
+\end{alerte}
+
+\begin{erreur}
+Se tromper de signe en maximisation. Calculer $e^{-T/d}$ ou $e^{+d/T}$ (une probabilité est $\le1$). Tirer $u$
+pour un coup meilleur. Accepter quand $u>p$. Dire que simulated annealing atteint toujours l'optimum global
+(Q20 : faux, sauf refroidissement infiniment lent).
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:ga}{Genetic algorithm : crossover, mutation, sélection à la main}
+
+\quand Annale Q17, Q21, Q22 (rôle des opérateurs). Calcul probable : appliquer un opérateur à deux parents,
+donner une probabilité de sélection. Voir fiche C4, \en{genetic algorithms}. Opérateurs de la Lecture 4, slides
+57--58 et 63--65.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item \textbf{Single-point crossover} : couper les deux parents au même endroit. Enfant 1 = début de P1 + fin
+        de P2. Enfant 2 = début de P2 + fin de P1.
+  \item \textbf{Two-point crossover} : deux coupures. Les enfants échangent le segment \emph{du milieu}.
+  \item \textbf{Uniform crossover} : gène par gène, tirage à pile ou face (souvent 50\,\%). Si l'enfant 1 prend le
+        gène de P1, l'enfant 2 prend celui de P2.
+  \item \textbf{Mutation} binaire : inverser un bit. Sur une permutation : échanger deux positions.
+  \item \textbf{Permutation, single-point} : copier le début de P1, puis parcourir P2 de gauche à droite et
+        recopier, dans l'ordre, les éléments pas encore présents.
+  \item \textbf{Roulette wheel} : $p_i=\textit{fitness}_i\,/\sum_j \textit{fitness}_j$.
+        \textbf{Rank selection} : classer ; le pire reçoit 1, le meilleur $n$ ; $p_i=\textit{rang}_i\,/\,
+        \frac{n(n+1)}{2}$.
+\end{enumerate}
+\end{methode}
+
+\exd Chromosomes binaires $P_1=\texttt{10110010}$ et $P_2=\texttt{01101101}$.
+{\small
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Opérateur & Découpage & Enfants \\
+\midrule
+Single-point, coupure après le bit 5 & \texttt{10110|010} et \texttt{01101|101} & \texttt{10110101} et \texttt{01101010} \\
+Two-point, coupures après les bits 2 et 6 & \texttt{10|1100|10} et \texttt{01|1011|01} & \texttt{10101110} et \texttt{01110001} \\
+Uniform, masque \texttt{11001010} (1 : gène de $P_1$) & & \texttt{10100111} et \texttt{01111000} \\
+Mutation du bit 3 de \texttt{10110101} & & \texttt{10010101} \\
+\bottomrule
+\end{tabular}
+\end{center}}
+Permutations (ordre de visite de 6 villes) $Q_1=(3\;1\;4\;2\;6\;5)$ et $Q_2=(5\;4\;3\;2\;1\;6)$, coupure après
+3 gènes. Enfant 1 : début $(3\;1\;4)$, puis $Q_2$ lu dans l'ordre en sautant 4, 3 et 1 : il reste 5, 2, 6. Donc
+$E_1=(3\;1\;4\;5\;2\;6)$. De même $E_2=(5\;4\;3\;1\;2\;6)$. Mutation de $E_1$ par échange des positions 2 et 5 :
+$(3\;2\;4\;5\;1\;6)$. Le collage naïf $(3\;1\;4\,|\,2\;1\;6)$ n'est pas une permutation : 1 y est deux fois, 5
+manque.
+
+Sélection parmi 4 individus de \en{fitness} 12, 6, 4, 2 (somme 24, somme des rangs $1+2+3+4=10$) :
+{\small
+\begin{center}
+\begin{tabular}{lcccc}
+\toprule
+Individu & $I_1$ & $I_2$ & $I_3$ & $I_4$ \\
+\midrule
+\en{Fitness} & 12 & 6 & 4 & 2 \\
+Roulette wheel & $12/24=1/2$ & $6/24=1/4$ & $4/24=1/6$ & $2/24=1/12$ \\
+Rang (pire $=1$) & 4 & 3 & 2 & 1 \\
+Rank selection & $4/10$ & $3/10$ & $2/10$ & $1/10$ \\
+\bottomrule
+\end{tabular}
+\end{center}}
+La slide 58 ne donne pas de formule pour le rang : on applique la roulette aux rangs. Le classement resserre
+les écarts. Cas extrême de la slide 58 : \en{fitness} 90, 5, 3, 2 donne 90\,\%, 5\,\%,
+3\,\%, 2\,\% à la roulette, mais toujours 40\,\%, 30\,\%, 20\,\%, 10\,\% au rang. La probabilité que les deux
+parents tirés soient $I_1$ passe de $0{,}9^2=0{,}81$ à $0{,}4^2=0{,}16$ : la diversité est préservée, au prix
+d'une convergence plus lente.
+
+\begin{erreur}
+En two-point, oublier la seconde coupure (on retombe sur un single-point). Appliquer un crossover binaire à une permutation. En rank
+selection, donner le rang 1 au meilleur. Oublier que la roulette suppose une \en{fitness} positive où « plus
+grand $=$ meilleur » : pour une distance à minimiser, il faut d'abord la transformer.
+\end{erreur}
+
+% =====================================================================
+\section*{Tableau de synthèse : type de question, méthode, erreur à éviter}
+{\small
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Type de question & Méthode & Erreur à éviter \\
+\midrule
+« Représentation des états, taille de l'espace » (Q5) & \ref{m:formuler} : ce qui change, puis produit &
+  Variable statique dans l'état ; booléen oublié ; somme au lieu de produit \\
+« Quel chemin, quel coût, quels nœuds expansés » & \ref{m:frontier} : tableau retiré, \en{frontier}, \en{explored} &
+  Trier par le mauvais critère ; arrêter UCS ou A* à la génération du but \\
+« Quels buts peuvent être renvoyés » (Q14) & \ref{m:buts} : un cas par ex æquo &
+  Cocher sans scénario ; BFS raisonné sur le coût \\
+« $h$ est-elle admissible, consistante » (Q6, Q13) & \ref{m:admissible} : $\hstar$ en remontant, puis arc par arc &
+  Tester un seul chemin ; confondre les deux propriétés \\
+« Intervalle des valeurs de $h$ » (Q15) & \ref{m:intervalle} : inf par prédécesseurs, sup par successeurs &
+  Bornes inversées ; ne pas écrire « impossible » \\
+« Laquelle des deux heuristiques » & \ref{m:dominance} : nœud par nœud, sinon max &
+  Comparer des heuristiques non admissibles \\
+« Où arrive hill climbing, départ sous-optimal » (Q19) & \ref{m:hill} : monter sa pente, bassins &
+  Sauter un creux ; répondre sur une courbe à un sommet \\
+« \en{Shoulder} ou \en{flat local maximum} » (Q24) & \ref{m:hill} : chercher la sortie montante &
+  Dessin sans étiquettes ; oublier le mot « plateau » \\
+« Le coup est-il accepté » (simulated annealing) & \ref{m:sa} : $d$, puis $u<e^{-d/T}$ &
+  Signe de $d$ ; $e^{-T/d}$ ; tirer $u$ pour un coup meilleur \\
+« Appliquer un crossover, une mutation, une sélection » & \ref{m:ga} : couper, recoller, \en{fitness}/somme &
+  Permutation invalide ; rang 1 donné au meilleur \\
+\bottomrule
+\end{tabularx}
+\end{center}}
+
+\end{document}

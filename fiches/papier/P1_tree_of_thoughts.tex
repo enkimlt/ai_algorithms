@@ -1,0 +1,325 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+\begin{document}
+\fiche{P1}{Tree of Thoughts}{Yao et al., NeurIPS 2023 -- papier à lire pour l'examen}
+
+\textit{Source : S.~Yao, D.~Yu, J.~Zhao, I.~Shafran, T.~L.~Griffiths, Y.~Cao, K.~Narasimhan, « Tree of Thoughts: Deliberate Problem
+Solving with Large Language Models », NeurIPS 2023 (\texttt{lectures/Yao\_2023\_Tree\_of\_Thoughts.pdf}, 9 pages + annexes).
+Les renvois « §3 », « Table 2 » désignent le papier. Une fiche de lecture plus longue, avec tous les résultats sourcés, est à
+côté : \texttt{P0\_fiche\_de\_lecture\_ToT.pdf}.}
+
+\begin{examen}
+La première partie de l'examen porte sur le papier : \textbf{4 points sur 40}. En 2025 (papier de Turing) : trois QCM sur des
+\textbf{faits précis du texte} (qui sont les trois participants, pourquoi l'auteur remplace la question, à quelle objection il
+associe tel argument) et une \textbf{réponse courte} « What is the rationale for\dots{} Be brief and precise ».
+Il faut donc connaître : le problème posé, les quatre composants, les deux stratégies de génération et les deux d'évaluation,
+quelle tâche utilise quoi, les chiffres principaux, les limites. Les réponses se rédigent \textbf{en anglais}.
+\end{examen}
+
+\section*{1. Le problème et l'idée}
+
+\begin{definition}[le constat]\label{P1:constat}
+Un \en{language model} (LM) génère son texte \textbf{token par token, de gauche à droite} (\en{autoregressive mechanism}).
+C'est insuffisant pour les tâches qui demandent de l'\textbf{exploration}, du \textbf{lookahead} stratégique, ou dont les
+\textbf{premières décisions sont décisives}.
+\end{definition}
+
+\begin{definition}[System 1 / System 2]\label{P1:sys}
+Les modèles \en{dual process} de la cognition distinguent un mode rapide, automatique, inconscient (\textbf{System~1}) et un mode
+lent, délibéré, conscient (\textbf{System~2}). Les choix token par token d'un LM ressemblent au System~1. ToT lui ajoute un
+System~2 qui (1)~\textbf{maintient et explore plusieurs alternatives} au lieu d'en choisir une seule, et
+(2)~\textbf{évalue l'état courant}, regarde en avant (\en{lookahead}) ou revient en arrière (\en{backtracking}) pour prendre
+des décisions plus globales.
+\end{definition}
+
+\begin{remarque}[origine de l'idée]
+Les auteurs reprennent Newell, Shaw et Simon (années 1950) : résoudre un problème, c'est \textbf{chercher dans un espace
+combinatoire représenté par un arbre}, dont les nœuds sont des solutions partielles et les branches des opérateurs, la
+branche à suivre étant choisie par des heuristiques. Les méthodes existantes ont deux défauts : \emph{localement}, elles
+n'explorent pas plusieurs continuations ; \emph{globalement}, elles n'ont ni planning, ni lookahead, ni backtracking.
+\end{remarque}
+
+\section*{2. Les méthodes existantes (baselines)}
+
+Notations : $p_\theta$ = LM pré-entraîné ; $x$ = input ; $y$ = output ; $z_1,\dots,z_n$ = \en{thoughts}.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Méthode & Principe & Limite \\
+\midrule
+\textbf{IO prompting} & $y\sim p_\theta^{IO}(y\mid x)$ : input + instructions ou exemples, sortie directe. & Aucune étape intermédiaire. \\
+\textbf{Chain of Thought (CoT)} & Une chaîne de thoughts $z_1,\dots,z_n$ relie $x$ à $y$ ; tout est échantillonné comme une seule séquence. & Une seule chaîne, sans retour possible ; découpage des thoughts laissé flou. \\
+\textbf{CoT-SC} (self-consistency) & $k$ chaînes CoT i.i.d., on rend la sortie \textbf{la plus fréquente}. & Pas d'exploration locale dans une chaîne ; le vote ne marche que si l'espace des sorties est limité (QCM). \\
+\textbf{ToT} & Arbre de thoughts, exploré par un algorithme de recherche, avec évaluation par le LM. & Coût (voir §6). \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth,th/.style={draw,rectangle,minimum width=5mm,minimum height=3.2mm,inner sep=0pt},
+  io/.style={draw,ellipse,inner sep=1pt,font=\scriptsize},font=\scriptsize]
+% IO
+\node[io] (i1) at (0,0) {Input}; \node[io] (o1) at (0,-3.2) {Output}; \draw[->] (i1)--(o1);
+\node at (0,-3.9) {(a) IO};
+% CoT
+\node[io] (i2) at (2,0) {Input}; \node[th] (a2) at (2,-0.9) {}; \node[th] (b2) at (2,-1.7) {}; \node[th] (c2) at (2,-2.5) {};
+\node[io] (o2) at (2,-3.2) {Output}; \draw[->] (i2)--(a2); \draw[->] (a2)--(b2); \draw[->] (b2)--(c2); \draw[->] (c2)--(o2);
+\node at (2,-3.9) {(b) CoT};
+% CoT-SC
+\node[io] (i3) at (4.6,0) {Input};
+\foreach \x/\n in {3.9/a,4.6/b,5.3/c}{ \node[th] (\n1) at (\x,-0.9) {}; \node[th] (\n2) at (\x,-1.7) {}; \node[th] (\n3) at (\x,-2.5) {};
+  \draw[->] (i3)--(\n1); \draw[->] (\n1)--(\n2); \draw[->] (\n2)--(\n3);}
+\node[io] (o3) at (4.6,-3.2) {Majority vote}; \draw[->] (a3)--(o3); \draw[->] (b3)--(o3); \draw[->] (c3)--(o3);
+\node at (4.6,-3.9) {(c) CoT-SC};
+% ToT
+\node[io] (i4) at (9,0) {Input};
+\node[th,fill=green!25] (p1) at (7.8,-0.9) {}; \node[th,fill=red!25] (p2) at (9,-0.9) {}; \node[th,fill=green!25] (p3) at (10.2,-0.9) {};
+\node[th,fill=red!25] (q1) at (7.3,-1.7) {}; \node[th,fill=green!25] (q2) at (8.3,-1.7) {}; \node[th,fill=green!25] (q3) at (9.8,-1.7) {}; \node[th,fill=red!25] (q4) at (10.7,-1.7) {};
+\node[th,fill=green!25] (r1) at (8.3,-2.5) {}; \node[th,fill=red!25] (r2) at (9.8,-2.5) {};
+\node[io] (o4) at (8.3,-3.2) {Output};
+\draw[->] (i4)--(p1); \draw[->] (i4)--(p2); \draw[->] (i4)--(p3); \draw[->] (p1)--(q1); \draw[->] (p1)--(q2); \draw[->] (p3)--(q3); \draw[->] (p3)--(q4);
+\draw[->] (q2)--(r1); \draw[->] (q3)--(r2); \draw[->] (r1)--(o4);
+\node at (9,-3.9) {(d) ToT : vert = gardé, rouge = élagué};
+\end{tikzpicture}
+\end{center}
+
+\section*{3. Le framework ToT}
+
+\begin{definition}[état]\label{P1:etat}
+ToT voit tout problème comme une recherche dans un arbre dont chaque nœud est un \textbf{état} $s=[x,z_{1\cdots i}]$ : l'input et
+la suite des thoughts produits jusque-là (une solution partielle). Un \textbf{thought} est une unité de texte cohérente qui sert
+d'étape intermédiaire.
+\end{definition}
+
+\begin{definition}[les quatre questions d'une instance de ToT]\label{P1:quatre}
+Instancier ToT sur un problème, c'est répondre à quatre questions.
+\begin{enumerate}
+  \item \textbf{Thought decomposition} : comment découper le processus en étapes. Un thought doit être assez \emph{petit} pour que le
+  LM en génère des échantillons variés et prometteurs (un livre entier est trop gros), et assez \emph{gros} pour que le LM puisse
+  évaluer s'il fait avancer (un seul token est trop petit).
+  \item \textbf{Thought generator} $G(p_\theta,s,k)$ : comment générer $k$ candidats pour le thought suivant.
+  \item \textbf{State evaluator} $V(p_\theta,S)$ : comment évaluer heuristiquement les états.
+  \item \textbf{Search algorithm} : quel algorithme de recherche utiliser.
+\end{enumerate}
+\end{definition}
+
+\begin{definition}[thought generator : deux stratégies]\label{P1:gen}
+À partir d'un état $s$, on génère $k$ candidats pour le thought suivant.
+\begin{itemize}
+  \item[(a)] \textbf{Sample} : $k$ thoughts \textbf{i.i.d.} tirés d'un CoT prompt. Mieux quand l'espace des thoughts est \textbf{riche}
+  (un paragraphe) : l'i.i.d. donne de la diversité. \emph{Creative Writing.}
+  \item[(b)] \textbf{Propose} : les $k$ thoughts sont proposés \textbf{ensemble} par un \en{propose prompt}. Mieux quand l'espace est
+  \textbf{contraint} (un mot, une ligne) : proposer dans le même contexte évite les doublons. \emph{Game of 24, Crosswords.}
+\end{itemize}
+\end{definition}
+
+\begin{definition}[state evaluator : deux stratégies]\label{P1:eval}
+L'évaluateur sert d'\textbf{heuristique} à l'algorithme de recherche : quels états garder, dans quel ordre.
+\begin{itemize}
+  \item[(a)] \textbf{Value} : chaque état est évalué \textbf{indépendamment} par un \en{value prompt} qui rend un scalaire (1--10) ou
+  une classe (\en{sure / likely / impossible}). Le jugement mêle quelques \en{lookahead simulations} (5, 5, 14 donne 24 par
+  $5+5+14$) et du \en{commonsense} (1, 2, 3 sont trop petits pour atteindre 24). Il n'a pas besoin d'être parfait.
+  \item[(b)] \textbf{Vote} : le LM \textbf{compare} les états dans un \en{vote prompt} et vote pour le plus prometteur. Utile quand
+  la réussite est difficile à noter directement (cohérence d'un passage). C'est un self-consistency « étape par étape ».
+\end{itemize}
+Dans les deux cas on peut interroger le LM plusieurs fois et agréger (plus de coût, heuristique plus fiable).
+\end{definition}
+
+\begin{remarque}[la nouveauté]\label{P1:nouveau}
+Les heuristiques de recherche sont d'habitude \textbf{programmées} (Deep Blue) ou \textbf{apprises} (AlphaGo). ToT propose une
+\textbf{troisième voie} : le LM raisonne lui-même, en langage, sur les états.
+\end{remarque}
+
+\begin{algorithme}[les deux algorithmes de recherche]\label{P1:algos}
+Deux algorithmes simples sont utilisés.
+\begin{itemize}
+  \item \textbf{ToT-BFS} : à chaque pas, on génère les candidats de tous les états gardés, on les évalue, et on \textbf{garde les
+  $b$ meilleurs} (\en{breadth limit} $b$). Utilisé quand l'arbre est peu profond ($T\le3$) et que les premiers pas peuvent être
+  élagués à un petit ensemble ($b\le5$) : \emph{Game of 24, Creative Writing}.
+  \item \textbf{ToT-DFS} : on explore d'abord l'état le plus prometteur, jusqu'à la sortie finale ($t>T$) ou jusqu'à ce que
+  l'évaluateur juge l'état sans issue (valeur $\le v_{th}$) ; le sous-arbre est alors \textbf{élagué} (\en{pruning}) et on
+  \textbf{revient au parent} (\en{backtracking}). \emph{Mini Crosswords}.
+\end{itemize}
+\end{algorithme}
+\begin{pseudocode}
+ToT-BFS(x, p, G, k, V, T, b)
+  S_0 ← {x}
+  for t = 1, ..., T do
+    S'_t ← {[s, z] : s in S_{t-1}, z in G(p, s, k)}      (* \textit{tous les candidats} *)
+    V_t ← V(p, S'_t)                                      (* \textit{on les note} *)
+    S_t ← the b states of S'_t with the highest V_t       (* \textit{on garde les b meilleurs} *)
+  return G(p, argmax over S_T of V_T, 1)
+\end{pseudocode}
+\begin{pseudocode}
+ToT-DFS(s, t, p, G, k, V, T, v_th)
+  if t > T then record output G(p, s, 1)
+  for s' in G(p, s, k) do                                 (* \textit{candidats tri\'es} *)
+    if V(p, {s'})(s') > v_th then                         (* \textit{sinon : pruning} *)
+      DFS(s', t + 1)
+\end{pseudocode}
+Paramètres : $k$ = candidats générés par état ; $b$ = états gardés par pas (BFS) ; $T$ = nombre maximal de pas ; $v_{th}$ = seuil
+d'élagage (DFS). A* et MCTS sont laissés pour des travaux futurs.
+
+\begin{propriete}[quatre bénéfices annoncés]\label{P1:benef}
+\textbf{Generality} : IO, CoT, CoT-SC et self-refinement sont des cas particuliers de ToT (arbres de profondeur ou de largeur
+limitée). \textbf{Modularity} : le LM, la décomposition, la génération, l'évaluation et la recherche se changent indépendamment.
+\textbf{Adaptability} : selon le problème, le LM et les ressources. \textbf{Convenience} : \textbf{aucun entraînement
+supplémentaire}, un LM pré-entraîné suffit.
+\end{propriete}
+
+\section*{4. Les trois tâches}
+
+Modèle : \textbf{GPT-4}, température 0{,}7. Trois tâches \textbf{nouvelles}, choisies parce que GPT-4 y échoue avec IO et CoT.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \textbf{Game of 24} & \textbf{Creative Writing} & \textbf{Mini Crosswords 5$\times$5} \\
+\midrule
+Input & 4 nombres (4 9 10 13) & 4 phrases aléatoires & 10 clues (5 horizontaux, 5 verticaux) \\
+Output & une équation valant 24 & un passage de 4 paragraphes finissant par ces 4 phrases & une grille de 25 lettres \\
+Thought & une équation intermédiaire, par exemple $13-9=4$ & un court plan d'écriture & un mot à placer pour un clue \\
+Pas de ToT & 3 & 1 & 5 à 10 (variable) \\
+Génération & propose prompt & sample i.i.d. ($k=5$ plans, puis 5 passages) & propose prompt (5 fois, avec niveau de confiance) \\
+Évaluation & value : sure / maybe / impossible (3 fois par thought) & vote (5 votes) & value : chaque clue restant est-il encore possible ? \\
+Recherche & BFS, $b=5$ & BFS, $b=1$ & DFS, pruning + backtracking, 100 pas max \\
+Données & 100 jeux difficiles de 4nums.com (n° 901--1000) & 100 inputs & 20 jeux de GooBix \\
+Mesure & taux de succès & cohérence 1--10 notée par GPT-4, et comparaison humaine & \% de lettres, de mots, de jeux \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section*{5. Résultats à connaître}
+
+\begin{multicols}{2}
+\textbf{Game of 24} (Table 2, taux de succès)\\[2pt]
+{\small\begin{tabular}{@{}lr@{}}
+\toprule
+IO prompt & 7{,}3 \% \\
+CoT prompt & \textbf{4{,}0 \%} \\
+CoT-SC ($k=100$) & 9{,}0 \% \\
+ToT ($b=1$) & 45 \% \\
+ToT ($b=5$) & \textbf{74 \%} \\
+\midrule
+IO + Refine ($k=10$) & 27 \% \\
+IO (best of 100) & 33 \% \\
+CoT (best of 100) & 49 \% \\
+\bottomrule
+\end{tabular}}
+
+\columnbreak
+\textbf{Mini Crosswords} (Table 3, \%)\\[2pt]
+{\small\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & Lettres & Mots & Jeux \\
+\midrule
+IO & 38{,}7 & 14 & 0 \\
+CoT & 40{,}6 & 15{,}6 & 1 \\
+ToT & \textbf{78} & \textbf{60} & \textbf{20} \\
+\midrule
++ best state (oracle) & 82{,}4 & 67{,}5 & 35 \\
+$-$ prune & 65{,}4 & 41{,}5 & 5 \\
+$-$ backtrack & 54{,}6 & 20 & 5 \\
+\bottomrule
+\end{tabular}}
+\end{multicols}
+
+\begin{itemize}
+  \item \textbf{Game of 24, analyse d'erreur} : environ \textbf{60 \% des échantillons CoT ont déjà échoué après le premier pas}
+  (les trois premiers mots, « 4 + 9 ») : c'est le problème du décodage de gauche à droite. Même le meilleur de 100 CoT (49 \%)
+  reste sous ToT.
+  \item \textbf{Creative Writing} : cohérence moyenne IO 6{,}19, CoT 6{,}93, \textbf{ToT 7{,}56}. Comparaison humaine en aveugle sur 100
+  paires : ToT préféré \textbf{41} fois, CoT 21 fois, « similaires » 38 fois. L'iterative refine aide aussi
+  (IO 6{,}19 $\to$ 7{,}67, ToT 7{,}56 $\to$ 7{,}91).
+  \item \textbf{Crosswords} : ToT résout 4 jeux sur 20 (20 \%), 7 sur 20 avec le meilleur état choisi par un oracle. Les
+  \textbf{ablations} montrent que le \textbf{pruning} et le \textbf{backtracking} comptent tous les deux. L'évaluateur est
+  imparfait : il juge parfois « impossible » un mot rare (GPT-4 prend « agend » pour une faute de « agenda »).
+  \item \textbf{Annexe B} : sur des tâches déjà bien réussies, ToT apporte peu (GSM8K : IO 51, CoT 86, ToT 90 ; StrategyQA :
+  73, 82, 83). Avec GPT-3.5, « ToT > CoT > IO » reste vrai mais le Game of 24 tombe à 19 \%. Le goulot du Game of 24 est la
+  \textbf{génération} des thoughts (GPT-4 génère + GPT-3.5 évalue : 64 \% ; l'inverse : 31 \%).
+\end{itemize}
+
+\section*{6. Limites selon les auteurs}
+
+\begin{itemize}
+  \item La recherche délibérée \textbf{n'est pas nécessaire pour beaucoup de tâches} où GPT-4 excelle déjà.
+  \item Seulement \textbf{trois tâches} relativement simples sont explorées.
+  \item \textbf{Coût} : ToT demande bien plus de ressources que l'échantillonnage, de \textbf{5 à 100 fois plus de tokens générés
+  que CoT} (Game of 24 : 0{,}74 \$ par cas contre 0{,}47 \$ pour 100 CoT). La modularité permet de régler le compromis
+  performance-coût ($b$, nombre de votes, few-shot ou zero-shot, GPT-3.5 ou GPT-4).
+  \item LM utilisé tel quel (\en{off-the-shelf}) : un fine-tuning « à la ToT » reste à étudier.
+  \item \textbf{Broader impact} : plus d'autonomie peut faciliter des usages nuisibles ; en contrepartie ToT améliore
+  l'\textbf{interprétabilité}, car les décisions sont du raisonnement en langage lisible.
+\end{itemize}
+
+\section*{7. Lien avec le cours}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Cours & Dans ToT & Différence \\
+\midrule
+État, ACTIONS, RESULT (fiche C2) & $s=[x,z_{1\cdots i}]$ ; le thought generator $G$ & états et actions sont du texte généré par un LM \\
+BFS (fiche C2) & ToT-BFS garde $b$ états par niveau & élague : ni complet ni optimal ; proche d'un local beam search (fiche C4) \\
+DFS, depth limit (fiche C2) & ToT-DFS, limite $T$ & l'impasse est décidée par l'évaluateur (seuil $v_{th}$) \\
+Heuristique $h$ (fiche C3) & state evaluator $V$ & $V$ se maximise ; ce n'est pas une borne du coût restant : \textbf{pas admissible}, aucune garantie d'optimalité \\
+Backtracking, CSP (fiche C5) & Mini Crosswords & un CSP résolu par DFS avec pruning, sans MRV ni forward checking \\
+A*, MCTS (fiches C3, C6) & cités comme travaux futurs & non utilisés \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{examen}[title={À l'examen : questions d'entraînement (réponses à la fin)}]
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=*]
+  \item Which three tasks are used to evaluate ToT? \ (A) Game of 24, Sudoku, Crosswords \ (B) Game of 24, Creative Writing, Mini
+  Crosswords \ (C) GSM8K, StrategyQA, Game of 24 \ (D) 8-puzzle, Creative Writing, Chess.
+  \item With GPT-4 on Game of 24, the success rates of CoT prompting and of ToT ($b=5$) are: \ (A) 49\% and 74\% \ (B) 7.3\% and 45\%
+  \ (C) 4\% and 74\% \ (D) 9\% and 60\%.
+  \item Which search algorithm is used for Mini Crosswords? \ (A) BFS with $b=5$ \ (B) A* \ (C) MCTS \ (D) DFS with pruning and backtracking.
+  \item Which is NOT one of the four questions a ToT instantiation must answer? \ (A) how to decompose into thought steps \ (B) how
+  to generate thoughts \ (C) how to fine-tune the LM \ (D) which search algorithm to use.
+  \item When is the ``propose prompt'' strategy preferred over i.i.d.\ sampling? \ (A) when the thought space is rich \ (B) when the
+  thought space is constrained, to avoid duplicates \ (C) when the LM is small \ (D) always.
+  \item In Creative Writing, states are evaluated by: \ (A) a value prompt (sure/maybe/impossible) \ (B) a learned value network
+  \ (C) voting across states \ (D) a programmed heuristic.
+  \item According to the authors, the LM's token-level, left-to-right decisions are reminiscent of: \ (A) System 1 \ (B) System 2
+  \ (C) model-based planning \ (D) A* search.
+  \item ($\clubsuit$) Which methods can be seen as special cases of ToT? \ (A) IO \ (B) CoT \ (C) CoT-SC \ (D) AlphaGo.
+  \item In the Crosswords ablations, removing backtracking gives a word-level success of: \ (A) 60\% \ (B) 41.5\% \ (C) 20\% \ (D) 0\%.
+  \item Short answer: \textit{Why do the authors use the LM itself as the state evaluator rather than a programmed or learned heuristic?}
+  \item Short answer: \textit{What does the error analysis on Game of 24 reveal about chain-of-thought prompting?}
+  \item Short answer: \textit{Give two limitations of ToT acknowledged by the authors.}
+\end{enumerate}
+\smallskip
+\textbf{Réponses.} 1~B. \ 2~C. \ 3~D. \ 4~C (\en{convenience} : aucun entraînement). \ 5~B. \ 6~C. \ 7~A. \ 8~A, B, C. \ 9~C.
+
+\textbf{10.} \emph{A deliberate LM-based heuristic is more flexible than programmed rules and more sample-efficient than learned
+models, and it needs no extra training: the LM reasons in language about each state (few lookahead simulations plus commonsense).
+The valuations only need to be approximately helpful.}
+
+\textbf{11.} \emph{About 60\% of CoT samples already fail after the first step (the first three words): with left-to-right decoding an
+early mistake cannot be undone, which motivates exploring and evaluating several first thoughts.}
+
+\textbf{12.} \emph{(i) Deliberate search is unnecessary for many tasks GPT-4 already solves well, and only three fairly simple tasks
+are studied; (ii) ToT costs far more than sampling (5--100 times more generated tokens than CoT).}
+\end{examen}
+
+\begin{piege}
+\begin{itemize}
+  \item \textbf{$b$ n'est pas $k$} : $k$ = candidats générés par état, $b$ = états gardés par pas. Creative Writing : $k=5$, $b=1$.
+  \item Au Game of 24, \textbf{CoT (4 \%) fait moins bien que IO (7{,}3 \%)}. 49 \% est le « best of 100 » de CoT (un oracle), pas CoT.
+  \item « ToT 20 \% » aux Crosswords est le taux de \textbf{jeux} résolus (4 sur 20) ; 60 \% est le taux de \textbf{mots}, 78 \% de lettres.
+  \item Creative Writing utilise \textbf{BFS} (avec $b=1$) et le \textbf{vote} ; le Game of 24 utilise BFS ($b=5$) et \textbf{value} ;
+  seuls les Crosswords utilisent DFS.
+  \item ToT \textbf{n'entraîne rien} et ne modifie pas le LM : c'est un framework d'\emph{inférence} (prompts + recherche).
+  \item L'évaluateur n'est \textbf{ni programmé ni appris} : ne pas répondre « a neural value network ».
+\end{itemize}
+\end{piege}
+
+\begin{liens}
+Fiche C2 (BFS, DFS, depth limit), fiche C3 (heuristique, A*), fiche C4 (local beam search), fiche C5 (backtracking, CSP),
+fiche C6 (model-free / model-based, cités dans l'introduction du papier). Sujet blanc : partie 1 de
+\texttt{exercices/EXAM\_BLANC\_2026.pdf}.
+\end{liens}
+\end{document}

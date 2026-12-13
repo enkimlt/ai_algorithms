@@ -1,0 +1,746 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+
+% ---------- Macros locales à la fiche ---------------------------
+\frenchsetup{og=«,fg=»}                          % espaces insécables autour des guillemets
+\setlist[itemize]{label=\textbullet,itemsep=1pt,topsep=3pt,parsep=0pt}
+% Titre de méthode numéroté sur le compteur commun : M2.1, M2.2, ...
+\newcommand{\methodesec}[2]{\refstepcounter{definition}\label{#1}%
+  \section*{\thedefinition\quad #2}}
+\newcommand{\quand}{\textbf{Quand.}~}
+\newcommand{\exd}{\par\smallskip\textbf{Exemple déroulé.}~}
+\newcommand{\note}[1]{{\footnotesize\itshape(#1)}}
+\newcommand{\ok}{\checkmark}
+\newcommand{\ko}{\ensuremath{\times}}
+\newcommand{\elim}{\ensuremath{\blacksquare}}     % valeur éliminée (case noircie)
+\newcommand{\gard}{\ensuremath{\square}}          % valeur gardée
+\newcommand{\dem}{\tfrac12}
+\tikzset{etat/.style={circle,draw,minimum size=6.6mm,inner sep=0.5pt,font=\small},
+  cout/.style={font=\scriptsize,inner sep=1.3pt,fill=white}}
+\newtcolorbox{erreur}{fichebox,colback=red!4,colframe=red!60!black,title={Erreur typique}}
+
+\begin{document}
+\fiche{M2}{CSP et MDP à la main}{Constraint satisfaction, MDP and Q-learning by hand}
+
+\textit{Sources : Lecture 6 (slides 6, 9--11, 14, 17, 22--27, 33--39, 43, 60--67, 72--78), Lecture 7-8 (slides
+21, 43, 47--54, 59--66, 77, 81--82), Lab 5 pour $\varepsilon$-greedy ; annale 2025, Q25 à Q39. Les exemples
+sont nouveaux (le puzzle de l'annale est traité dans le corrigé) et chacun a été rejoué par un script.}
+
+\begin{methode}[Le CSP fil rouge (méthodes M2.1, M2.2, M2.4, M2.5, M2.6)]
+Quatre étudiants, Wanda (W), Xavier (X), Yann (Y) et Zoé (Z), passent leur soutenance le jour 1, 2 ou 3.
+Plusieurs peuvent passer le même jour, sauf si une règle l'interdit.
+\begin{enumerate*}[label=(\arabic*)]
+  \item Xavier ne passe le même jour que personne.
+  \item Yann passe strictement après Xavier.
+  \item Si Zoé ne passe pas le jour 3, alors elle passe le même jour que Yann.
+  \item Wanda ne passe pas avant Zoé.
+\end{enumerate*}
+\end{methode}
+
+% =====================================================================
+\methodesec{m:formuler}{Formuler un CSP et dessiner le \en{constraint graph}}
+
+\quand Annale Q25 (un CSP = variables, domaines, contraintes) et Q29 (1 point : tracer les arêtes, contraintes
+binaires seulement). Voir fiche C5, définition d'un CSP et \en{constraint graph}.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item \textbf{Variables} : ce qu'il faut décider (une par personne, par case, par région).
+        \textbf{Domaines} : les valeurs possibles de chacune.
+  \item Prendre les phrases une par une et repérer les variables citées. Une seule variable : contrainte
+        unaire, on réduit son domaine, pas d'arête. Deux variables : contrainte binaire, une arête. « X différent
+        de tous les autres » : une arête entre X et chaque autre variable.
+  \item Traduire chaque contrainte en \textbf{couples autorisés}. « Si $P$ alors $Q$ » autorise tous les couples
+        où $P$ est faux, plus ceux où $P$ et $Q$ sont vrais.
+  \item Dessiner un nœud par variable et \textbf{une arête par paire de variables liées}, même si deux phrases
+        portent sur la même paire. Contrôle : lister les paires sans arête.
+\end{enumerate}
+\end{methode}
+
+\exd Variables W, X, Y, Z. Domaines $\{1,2,3\}$. Aucune contrainte unaire.
+
+\begin{center}
+\begin{minipage}{0.20\linewidth}\centering
+\begin{tikzpicture}[thick]
+  \node[etat] (W) at (0,1.9) {W};
+  \node[etat] (X) at (1.9,1.9) {X};
+  \node[etat] (Z) at (0,0) {Z};
+  \node[etat] (Y) at (1.9,0) {Y};
+  \draw (W)--(X) (X)--(Y) (Y)--(Z) (W)--(Z) (X)--(Z);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}{0.79\linewidth}\small
+\begin{tabularx}{\linewidth}{@{}lll>{\raggedright\arraybackslash}X@{}}
+\toprule
+Arête & Phrase & Contrainte & Couples autorisés \\
+\midrule
+W--X & (1) & $W\ne X$ & les 6 couples de valeurs différentes \\
+X--Y & (1) et (2) & $X<Y$ & $(X,Y)$ : $(1,2)$, $(1,3)$, $(2,3)$ \\
+X--Z & (1) & $X\ne Z$ & les 6 couples de valeurs différentes \\
+Y--Z & (3) & $Z=3$ ou $Z=Y$ & $(Y,Z)$ : $(1,1)$, $(2,2)$, $(1,3)$, $(2,3)$, $(3,3)$ \\
+W--Z & (4) & $W\ge Z$ & $(W,Z)$ : $(1,1)$, $(2,1)$, $(2,2)$, $(3,1)$, $(3,2)$, $(3,3)$ \\
+\bottomrule
+\end{tabularx}
+\end{minipage}
+\end{center}
+Cinq arêtes. La phrase (1) en donne trois. Les phrases (1) et (2) portent toutes deux sur X et Y : une seule
+arête, dont la contrainte est $X<Y$ (elle contient $X\ne Y$). \textbf{Pas d'arête W--Y} : aucune phrase ne lie
+Wanda et Yann directement. Phrase (3) : la prémisse « $Z\ne3$ » est fausse quand $Z=3$, donc $(1,3)$, $(2,3)$ et
+$(3,3)$ sont autorisés ; quand $Z\ne3$ il faut $Z=Y$, donc $(1,1)$ et $(2,2)$. Le CSP a 5 solutions.
+
+\begin{erreur}
+Tracer une arête par phrase au lieu d'une par paire. Oublier que « seul » ou « différent de tous » crée une
+arête vers \emph{chaque} autre variable. Relier deux variables parce qu'elles « s'influencent » à travers une
+troisième (W et Y ici). Dans un « si \dots{} alors », oublier les couples où la prémisse est fausse.
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:backtracking}{Backtracking à la main}
+
+\quand Exercice de la Lecture 6, slide 27 ; annale Q28 (backtracking = \en{depth-first search} qui affecte une
+variable à la fois). Voir fiche C5, \en{backtracking search}.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item Fixer l'ordre des variables (celui de l'énoncé, sinon alphabétique) et des valeurs (croissant).
+  \item Prendre la prochaine variable non affectée et essayer ses valeurs dans l'ordre.
+  \item Pour chaque valeur, tester seulement les contraintes avec les variables \textbf{déjà affectées}. Une
+        contrainte violée : croix, valeur suivante. Sinon, descendre à la variable suivante.
+  \item Plus de valeur à essayer : \textbf{retour arrière}. On remonte à la variable précédente et on prend sa
+        valeur suivante.
+  \item Toutes les variables affectées : solution, on s'arrête.
+\end{enumerate}
+\end{methode}
+
+\exd CSP fil rouge, ordre W, X, Y, Z, valeurs 1, 2, 3.
+
+\begin{center}
+\begin{tikzpicture}[x=1.02cm,y=1.0cm,
+  n/.style={draw,rounded corners=2pt,font=\scriptsize,inner sep=2pt},
+  f/.style={n,draw=red!70!black,text=red!70!black},
+  s/.style={n,draw=green!40!black,very thick},
+  r/.style={font=\tiny,text=red!70!black}]
+  \node[n] (root) at (8.2,0) {$\{\,\}$};
+  \node[n] (w1) at (5.2,-0.9) {W=1};
+  \node[n] (w2) at (13.4,-0.9) {W=2};
+  \node[f] (w1x1) at (1.0,-1.9) {X=1 \ko};
+  \node[n] (w1x2) at (4.4,-1.9) {X=2};
+  \node[n] (w1x3) at (8.8,-1.9) {X=3};
+  \node[n] (w2x1) at (13.4,-1.9) {X=1};
+  \node[f] (y1) at (2.4,-2.9) {Y=1 \ko};
+  \node[f] (y2) at (3.8,-2.9) {Y=2 \ko};
+  \node[n] (y3) at (5.2,-2.9) {Y=3};
+  \node[f] (y4) at (7.6,-2.9) {Y=1 \ko};
+  \node[f] (y5) at (8.8,-2.9) {Y=2 \ko};
+  \node[f] (y6) at (10.0,-2.9) {Y=3 \ko};
+  \node[f] (y7) at (12.5,-2.9) {Y=1 \ko};
+  \node[n] (y8) at (14.2,-2.9) {Y=2};
+  \node[f] (z1) at (3.9,-3.9) {Z=1 \ko};
+  \node[f] (z2) at (5.2,-3.9) {Z=2 \ko};
+  \node[f] (z3) at (6.5,-3.9) {Z=3 \ko};
+  \node[f] (z4) at (13.4,-3.9) {Z=1 \ko};
+  \node[s] (z5) at (15.0,-3.9) {Z=2 \ok};
+  \draw (root)--(w1) (root)--(w2);
+  \draw (w1)--(w1x1) (w1)--(w1x2) (w1)--(w1x3) (w2)--(w2x1);
+  \draw (w1x2)--(y1) (w1x2)--(y2) (w1x2)--(y3);
+  \draw (w1x3)--(y4) (w1x3)--(y5) (w1x3)--(y6);
+  \draw (w2x1)--(y7) (w2x1)--(y8);
+  \draw (y3)--(z1) (y3)--(z2) (y3)--(z3);
+  \draw (y8)--(z4) (y8)--(z5);
+  \node[r,below=0pt of w1x1] {$W\ne X$};
+  \node[r,below=0pt of y1] {$X<Y$};
+  \node[r,below=0pt of y2] {$X<Y$};
+  \node[r,below=0pt of y5] {$X<Y$ : aucun $Y>3$};
+  \node[r,below=0pt of y7] {$X<Y$};
+  \node[r,below=0pt of z1] {Y--Z};
+  \node[r,below=0pt of z2] {$X\ne Z$};
+  \node[r,below=0pt of z3] {$W\ge Z$};
+  \node[r,below=0pt of z4] {$X\ne Z$};
+\end{tikzpicture}
+\end{center}
+Lecture de gauche à droite, en profondeur. $W=1$, $X=2$, $Y=3$ : aucune valeur de Z ne passe, retour à Y (plus
+de valeur), puis à X. $X=3$ : aucun Y. Retour à W. $W=2$, $X=1$, $Y=2$, $Z=2$ : \textbf{solution
+$(W,X,Y,Z)=(2,1,2,2)$} après 19 valeurs essayées. Avec \en{forward checking} (méthode~\ref{m:fc}), l'échec sous
+$Y=3$ est vu sans essayer Z : son domaine est déjà vide. Avec AC-3 avant la recherche
+(méthode~\ref{m:ac3}), $W=1$ est retiré et toute la moitié gauche de l'arbre disparaît.
+
+\begin{erreur}
+Tester une valeur contre des variables pas encore affectées. Au retour arrière, repartir de la première valeur
+au lieu de la suivante. Remonter d'un seul coup à la racine. Continuer après la première solution.
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:ordre}{MRV, \en{degree heuristic}, LCV : quelle variable, quelle valeur}
+
+\quand Annale Q26 (MRV = plus \emph{petit} domaine). Question probable : « quelle variable MRV choisit-elle,
+quelle valeur LCV essaie-t-elle d'abord ». Voir fiche C5, \en{variable and value ordering}.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item \textbf{MRV} (\en{minimum remaining values}) : compter les valeurs encore légales de chaque variable non
+        affectée. Choisir le \textbf{plus petit} domaine.
+  \item Ex æquo : \textbf{\en{degree heuristic}}. Choisir la variable liée au plus grand nombre de variables
+        \textbf{non affectées}.
+  \item \textbf{LCV} (\en{least constraining value}), pour la variable choisie : pour chaque valeur, compter les
+        valeurs qu'elle supprimerait dans les domaines des voisins non affectés. Essayer d'abord celle qui en
+        supprime \textbf{le moins}.
+\end{enumerate}
+\end{methode}
+
+\begin{center}
+\begin{minipage}{0.33\linewidth}\centering
+\begin{tikzpicture}[thick]
+  \node[etat,fill=red!18] (A) at (0,0) {A};
+  \node[etat] (B) at (1.5,0.95) {B};
+  \node[etat] (C) at (1.5,-0.95) {C};
+  \node[etat] (D) at (3.1,0.95) {D};
+  \node[etat] (E) at (3.1,-0.95) {E};
+  \draw (A)--(B) (A)--(C) (B)--(C) (B)--(D) (C)--(D) (C)--(E) (D)--(E);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}{0.65\linewidth}\small
+Carte à 5 régions, couleurs r, v, b. Deux régions voisines (reliées) ont des couleurs différentes.
+Contrainte unaire : E n'est pas bleue. On vient d'affecter $A=\text{r}$ et de faire le \en{forward checking}.
+
+\smallskip
+\begin{tabular}{lcccc}
+\toprule
+ & B & C & D & E \\
+\midrule
+Domaine & $\{$v, b$\}$ & $\{$v, b$\}$ & $\{$r, v, b$\}$ & $\{$r, v$\}$ \\
+Taille (MRV) & 2 & 2 & 3 & 2 \\
+Voisins non affectés & C, D & B, D, E & B, C, E & C, D \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{center}
+
+\exd
+\begin{itemize}
+  \item \textbf{MRV} : B, C et E ont 2 valeurs, D en a 3. Ex æquo entre B, C, E.
+  \item \textbf{\en{Degree}} : B a 2 voisins non affectés, C en a 3, E en a 2. On choisit \textbf{C}.
+  \item \textbf{LCV pour C} : $C=\text{v}$ retire v chez B, D et E, soit 3 valeurs (il reste B $\{$b$\}$,
+        D $\{$r, b$\}$, E $\{$r$\}$). $C=\text{b}$ retire b chez B et D, soit 2 valeurs (E n'a pas b). On essaie
+        \textbf{b} d'abord.
+  \item Suite : $C=\text{b}$ laisse B $\{$v$\}$, D $\{$r, v$\}$, E $\{$r, v$\}$. MRV prend B (1 valeur) :
+        $B=\text{v}$, D devient $\{$r$\}$. $D=\text{r}$, E devient $\{$v$\}$. $E=\text{v}$. Solution sans
+        retour arrière : A r, B v, C b, D r, E v.
+\end{itemize}
+La valeur écartée, $C=\text{v}$, menait à une impasse : B $=$ b, puis D $=$ r, puis E n'a plus de valeur.
+
+\begin{erreur}
+MRV : prendre le plus \emph{grand} domaine (Q26). \en{Degree} : compter aussi les voisins déjà affectés. LCV :
+choisir la valeur qui \emph{élimine le plus}, par confusion avec MRV. MRV choisit une variable pour échouer
+vite ; LCV choisit une valeur pour réussir.
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:fc}{\en{Forward checking} après une affectation}
+
+\quand Annale Q30 (2,5 points) : « \en{suppose we have assigned C = 2, apply forward checking} », noircir les
+valeurs éliminées. Voir fiche C5, \en{forward checking}.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item Écrire l'affectation $V=v$.
+  \item Lister les \textbf{voisins de $V$} dans le \en{constraint graph}. On ne regarde qu'eux.
+  \item Pour chaque voisin $N$ et chaque valeur $n$ de son domaine : garder $n$ si le couple $(n,v)$ est
+        autorisé par la contrainte $N$--$V$, sinon l'éliminer.
+  \item Les variables non voisines de $V$ gardent tout leur domaine. Aucune propagation entre deux variables
+        non affectées.
+  \item Un domaine vide : l'affectation échoue, retour arrière.
+\end{enumerate}
+\end{methode}
+
+\exd CSP fil rouge, domaines complets, on affecte $\mathbf{Y=2}$. Voisins de Y : X et Z.
+\begin{center}
+\begin{minipage}{0.36\linewidth}\small\centering
+\begin{tabular}{lccc}
+\toprule
+Valeur & 1 & 2 & 3 \\
+\midrule
+Variable W & \gard & \gard & \gard \\
+Variable X & \gard & \elim & \elim \\
+Variable Z & \elim & \gard & \gard \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\elim{} = valeur éliminée
+\end{minipage}\hfill
+\begin{minipage}{0.62\linewidth}
+\begin{itemize}
+  \item X (contrainte $X<Y$, donc $X<2$) : 1 reste, 2 et 3 sont éliminés.
+  \item Z (contrainte $Z=3$ ou $Z=Y=2$) : 1 est éliminé, 2 et 3 restent.
+  \item W n'est pas voisin de Y : rien n'est éliminé, même si $W=1$ est en fait condamné
+        (méthode~\ref{m:ac3}).
+\end{itemize}
+\end{minipage}
+\end{center}
+
+\begin{erreur}
+Éliminer des valeurs chez une variable non voisine. Continuer à propager (« X vaut forcément 1, donc W
+$\ne 1$ ») : c'est de l'\en{arc consistency}, pas du \en{forward checking}. Noircir les valeurs gardées au
+lieu des valeurs éliminées.
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:ac3}{\en{Arc consistency} : AC-3 à la main}
+
+\quand Annale Q31 (2 points) : « \en{enforce arc consistency for the entire CSP graph} », noircir les valeurs
+éliminées. Voir fiche C5, \en{arc consistency} et AC-3 (Lecture 6, slides 61--67).
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item L'arc $X\to Y$ est consistant si \textbf{chaque} valeur $x$ de $D(X)$ a \textbf{au moins un} $y$ dans
+        $D(Y)$ tel que $(x,y)$ soit autorisé. Le rendre consistant : retirer de $D(X)$ les $x$ sans support. On
+        retire toujours à la \textbf{queue} de la flèche.
+  \item File : tous les arcs, soit deux par arête ($X\to Y$ et $Y\to X$).
+  \item Sortir un arc $X\to Y$ et le traiter. Si $D(X)$ a perdu une valeur, remettre dans la file les arcs
+        $Z\to X$ pour chaque voisin $Z$ de $X$ (s'ils n'y sont pas déjà).
+  \item Fin quand la file est vide. Un domaine vide : pas de solution.
+  \item \textbf{Raccourci d'examen} : le résultat final ne dépend pas de l'ordre. Parcourir les contraintes,
+        retirer les valeurs sans support, et recommencer tant qu'un tour complet retire quelque chose.
+\end{enumerate}
+\end{methode}
+
+\exd CSP fil rouge, domaines complets $\{1,2,3\}$. File initiale par ordre alphabétique : W$\to$X, W$\to$Z,
+X$\to$W, X$\to$Y, X$\to$Z, Y$\to$X, Y$\to$Z, Z$\to$W, Z$\to$X, Z$\to$Y.
+
+{\small
+\noindent
+\begin{minipage}[t]{0.47\linewidth}\vspace{0pt}
+\begin{tabular}{@{}cllp{2.9cm}@{}}
+\toprule
+ & Arc & Retiré & Remis dans la file \\
+\midrule
+1 & W$\to$X & & \\
+2 & W$\to$Z & & \\
+3 & X$\to$W & & \\
+4 & X$\to$Y & $X=3$ & W$\to$X \\
+5 & X$\to$Z & & \\
+6 & Y$\to$X & $Y=1$ & X$\to$Y \\
+7 & Y$\to$Z & & \\
+8 & Z$\to$W & & \\
+9 & Z$\to$X & & \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.51\linewidth}\vspace{0pt}
+\begin{tabular}{@{}cllp{3.7cm}@{}}
+\toprule
+ & Arc & Retiré & Remis dans la file \\
+\midrule
+10 & Z$\to$Y & $Z=1$ & W$\to$Z, X$\to$Z, Y$\to$Z \\
+11 & W$\to$X & & \\
+12 & X$\to$Y & & \\
+13 & W$\to$Z & $W=1$ & X$\to$W, Z$\to$W \\
+14 & X$\to$Z & & \\
+15 & Y$\to$Z & & \\
+16 & X$\to$W & & \\
+17 & Z$\to$W & & \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+}
+
+\medskip
+\begin{itemize}
+  \item Ligne 4 : $X=3$ n'a aucun $Y>3$. Ligne 6 : $Y=1$ n'a aucun $X<1$.
+  \item Ligne 10 : $Z=1$ exige $Y=1$ (seul couple $(1,1)$), or 1 vient de quitter $D(Y)$. C'est la propagation.
+  \item Ligne 13 : $W=1$ exige $Z=1$ ($W\ge Z$), or 1 vient de quitter $D(Z)$. D'où l'intérêt d'avoir remis
+        W$\to$Z dans la file à la ligne 10.
+\end{itemize}
+\begin{center}\small
+\begin{tabular}{lccc@{\qquad}l}
+\toprule
+Valeur & 1 & 2 & 3 & Domaine final \\
+\midrule
+Variable W & \elim & \gard & \gard & $\{2,3\}$ \\
+Variable X & \gard & \gard & \elim & $\{1,2\}$ \\
+Variable Y & \elim & \gard & \gard & $\{2,3\}$ \\
+Variable Z & \elim & \gard & \gard & $\{2,3\}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Aucune des 5 solutions n'est perdue. Le script a rejoué 300 ordres de file au hasard : mêmes domaines finaux.
+
+\textbf{Différence avec \en{forward checking}, sur le même exemple.} Après $Y=2$, \en{forward checking} donne
+W $\{1,2,3\}$, X $\{1\}$, Z $\{2,3\}$ et s'arrête. AC-3 continue : l'arc W$\to$X n'est plus consistant
+($W=1$ n'a aucun $X\ne1$ dans $\{1\}$), donc $W=1$ est retiré. Résultat : W $\{2,3\}$, X $\{1\}$, Z $\{2,3\}$.
+\en{Forward checking} ne regarde que les arcs qui pointent vers la variable qu'on vient d'affecter ; AC-3 traite
+aussi les arcs entre variables non affectées, et recommence tant qu'un domaine change.
+
+\par\smallskip\textit{Remarque.}~Le pseudo-code du cours (slide 67) remet $(X_k, X_i)$ pour \emph{tous} les voisins $X_k$ de $X_i$, y compris
+$X_j$. C'est ce que suit le tableau. Remettre l'arc retour $X_j\to X_i$ ne retire jamais rien (lignes 12, 15,
+17) : la version de Russell et Norvig l'omet (hors cours). Le résultat est le même.\par
+
+\begin{erreur}
+Retirer la valeur du mauvais côté de l'arc. Ne traiter qu'un sens par arête. S'arrêter après un seul passage
+sans revérifier les voisins d'un domaine réduit. Confondre avec \en{forward checking} : ici aucune variable
+n'est affectée, on part des domaines complets (Q31 le précise).
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:minconf}{Min-conflicts}
+
+\quand Annale Q27 (min-conflicts est un algorithme de \en{local search}) et Q32 (1 point : quelle variable est
+réaffectée, à quelle valeur). Voir fiche C5, \en{local search for CSPs} (Lecture 6, slides 72--78).
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item Partir de l'affectation \textbf{complète} donnée. Pour chaque arête, dire si la contrainte est violée.
+  \item Conflits d'une variable $=$ nombre de contraintes violées auxquelles elle participe.
+  \item Choisir une variable \textbf{en conflit}. Le cours la tire au hasard ; l'annale départage par ordre
+        alphabétique.
+  \item Pour cette variable, les autres restant fixes : compter les conflits pour \textbf{chaque} valeur de son
+        domaine, valeur actuelle comprise.
+  \item Prendre la valeur de conflit minimal. Ex æquo : ordre numérique (annale).
+  \item Réaffecter, puis recommencer jusqu'à 0 conflit.
+\end{enumerate}
+\end{methode}
+
+\exd CSP fil rouge, affectation courante $W=1$, $X=1$, $Y=3$, $Z=2$.
+{\small
+\begin{center}
+\begin{tabular}{lccccc}
+\toprule
+Arête & W--X & X--Y & X--Z & Y--Z & W--Z \\
+\midrule
+Contrainte & $W\ne X$ & $X<Y$ & $X\ne Z$ & $Z=3$ ou $Z=Y$ & $W\ge Z$ \\
+Valeurs & $1,1$ & $1,3$ & $1,2$ & $3,2$ & $1,2$ \\
+Violée ? & \textbf{oui} & non & non & \textbf{oui} & \textbf{oui} \\
+\bottomrule
+\end{tabular}
+\qquad
+\begin{tabular}{lcccc}
+\toprule
+ & W & X & Y & Z \\
+\midrule
+Conflits & 2 & 1 & 1 & 2 \\
+\bottomrule
+\end{tabular}
+\end{center}}
+\begin{itemize}
+  \item \textbf{Variable} : toutes sont en conflit, W et Z en ont le plus (2). Ordre alphabétique : \textbf{W}.
+  \item \textbf{Valeur de W} (avec $X=1$, $Z=2$) : $W=1$ viole W--X et W--Z, 2 conflits. $W=2$ : $2\ne1$ et
+        $2\ge2$, 0 conflit. $W=3$ : 0 conflit. Ex æquo entre 2 et 3, ordre numérique : $\mathbf{W=2}$.
+  \item Étape suivante, affectation $(2,1,3,2)$ : seule Y--Z est violée. Y et Z ont 1 conflit, on prend Y.
+        $Y=1$ : 2 conflits ($X<Y$ et Y--Z). $Y=2$ : 0. $Y=3$ : 1. Donc $Y=2$ : \textbf{solution $(2,1,2,2)$}.
+\end{itemize}
+\par\smallskip\textit{Remarque.}~« La première variable en conflit » et « la variable la plus en conflit » donnent ici la même réponse (W). Le
+pseudo-code du cours (slide 74) dit seulement « \en{a randomly chosen conflicted variable} » : n'importe quelle
+variable en conflit convient. Limite de la méthode : depuis $(W,X,Y,Z)=(3,2,1,3)$, seule X--Y est violée et
+aucune valeur de X ne fait mieux que 1 conflit. Avec le départage alphabétique, on reprend toujours X et on
+reste bloqué sur ce plateau (slide 78), alors que réaffecter $Y=3$ donnerait une solution. D'où le tirage au
+hasard dans l'algorithme du cours.\par
+
+\begin{erreur}
+Compter les conflits de toute l'affectation au lieu de ceux de la variable. Choisir une variable sans conflit.
+Oublier de recompter la valeur actuelle. Changer deux variables à la fois. Compter un conflit par variable
+voisine « différente » au lieu d'un par contrainte violée.
+\end{erreur}
+
+% =====================================================================
+\begin{methode}[Le MDP fil rouge (méthodes M2.7 à M2.10)]
+\begin{minipage}{0.45\linewidth}\small
+Un robot a trois états : batterie haute (H), batterie basse (L), panne (P, terminal, $V(P)=0$). En H il peut
+travailler ($w$) ou attendre ($a$). En L il peut travailler ($w$) ou recharger ($c$). $\gamma=\dem$.
+
+\smallskip
+\begin{tabular}{@{}llccc@{}}
+\toprule
+$s$ & $a$ & $s'$ & $T(s,a,s')$ & $R(s,a,s')$ \\
+\midrule
+H & $w$ & H & $1/2$ & $+12$ \\
+H & $w$ & L & $1/2$ & $+12$ \\
+H & $a$ & H & $1$ & $+6$ \\
+L & $w$ & L & $1/2$ & $+12$ \\
+L & $w$ & P & $1/2$ & $-4$ \\
+L & $c$ & H & $1$ & $0$ \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}{0.53\linewidth}\centering
+\begin{tikzpicture}[>=Stealth,thick,
+  q/.style={circle,fill=black,inner sep=1.6pt},
+  lb/.style={font=\scriptsize,inner sep=1.5pt}]
+  \node[etat] (H) at (0,0) {H};
+  \node[etat] (L) at (3.4,0) {L};
+  \node[etat,double,double distance=1pt] (P) at (6.4,0) {P};
+  \node[q] (hw) at (1.7,1.5) {};
+  \node[q] (lw) at (4.9,1.5) {};
+  \node[q] (ha) at (-1.6,0) {};
+  \node[q] (lc) at (1.7,-1.1) {};
+  % (H, w)
+  \draw (H) -- node[lb,right=1pt,pos=0.55]{$w$} (hw);
+  \draw[->] (hw) to[out=180,in=95] node[lb,above left,pos=0.4]{$\frac12,\,+12$} (H);
+  \draw[->] (hw) -- node[lb,above right,pos=0.45]{$\frac12,\,+12$} (L);
+  % (L, w)
+  \draw (L) -- node[lb,right=1pt,pos=0.55]{$w$} (lw);
+  \draw[->] (lw) to[out=180,in=95] node[lb,above left,pos=0.25]{$\frac12,\,+12$} (L);
+  \draw[->] (lw) -- node[lb,above right,pos=0.45]{$\frac12,\,-4$} (P);
+  % (L, c)
+  \draw (L) -- node[lb,below right,pos=0.4]{$c$} (lc);
+  \draw[->] (lc) -- node[lb,below left,pos=0.4]{$1,\ 0$} (H);
+  % (H, a)
+  \draw (H) -- node[lb,above,pos=0.55]{$a$} (ha);
+  \draw[->] (ha) to[out=270,in=215] node[lb,below,pos=0.45]{$1,\,+6$} (H);
+\end{tikzpicture}
+
+{\scriptsize point noir : action choisie ; flèche : issue avec « probabilité, récompense ».}
+\end{minipage}
+\end{methode}
+
+% =====================================================================
+\methodesec{m:vi}{MDP : calculer $Q$ et $V$, dérouler \en{value iteration}}
+
+\quand Annale Q36, Q37 (propriétés). Calcul probable : une ou deux itérations de \en{value iteration} sur un MDP
+à 2 ou 3 états. Voir fiche C6, \en{value iteration} et \en{policy extraction}.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item $V_0(s)=0$ pour tout $s$. Un état terminal garde $V=0$.
+  \item Pour chaque état et chaque action :
+        $Q_k(s,a)=\sum_{s'}T(s,a,s')\bigl[R(s,a,s')+\gamma\,V_{k-1}(s')\bigr]$. Un terme par issue possible :
+        probabilité $\times$ (récompense $+\ \gamma\ \times$ valeur de l'état d'arrivée).
+  \item $V_k(s)=\max_a Q_k(s,a)$. Noter l'action qui réalise le max.
+  \item Toute la colonne $V_k$ se calcule avec la colonne $V_{k-1}$, jamais avec une valeur de $V_k$ déjà
+        trouvée.
+  \item Politique : $\pi(s)=\argmax_a Q(s,a)$.
+\end{enumerate}
+\end{methode}
+
+\exd Trois itérations sur le robot.
+{\small
+\begin{align*}
+k=1:\ \ & Q_1(H,w)=\dem(12+\dem\cdot0)+\dem(12+\dem\cdot0)=12 & Q_1(H,a)&=6+\dem\cdot0=6 & V_1(H)&=12\\
+ & Q_1(L,w)=\dem(12+\dem\cdot0)+\dem(-4+0)=4 & Q_1(L,c)&=0+\dem\cdot0=0 & V_1(L)&=4\\[3pt]
+k=2:\ \ & Q_2(H,w)=\dem(12+\dem\cdot12)+\dem(12+\dem\cdot4)=9+7=16 & Q_2(H,a)&=6+\dem\cdot12=12 & V_2(H)&=16\\
+ & Q_2(L,w)=\dem(12+\dem\cdot4)+\dem(-4+0)=7-2=5 & Q_2(L,c)&=0+\dem\cdot12=6 & V_2(L)&=6\\[3pt]
+k=3:\ \ & Q_3(H,w)=\dem(12+\dem\cdot16)+\dem(12+\dem\cdot6)=10+\tfrac{15}{2}=\tfrac{35}{2} & Q_3(H,a)&=6+\dem\cdot16=14 & V_3(H)&=\tfrac{35}{2}\\
+ & Q_3(L,w)=\dem(12+\dem\cdot6)+\dem(-4+0)=\tfrac{15}{2}-2=\tfrac{11}{2} & Q_3(L,c)&=0+\dem\cdot16=8 & V_3(L)&=8
+\end{align*}}
+{\small
+\begin{center}
+\begin{tabular}{cccccccl}
+\toprule
+$k$ & $Q_k(H,w)$ & $Q_k(H,a)$ & $V_k(H)$ & $Q_k(L,w)$ & $Q_k(L,c)$ & $V_k(L)$ & Politique gloutonne \\
+\midrule
+0 & & & 0 & & & 0 & \\
+1 & \textbf{12} & 6 & 12 & \textbf{4} & 0 & 4 & H : $w$, L : $w$ \\
+2 & \textbf{16} & 12 & 16 & 5 & \textbf{6} & 6 & H : $w$, L : $c$ \\
+3 & $\mathbf{35/2}$ & 14 & $35/2$ & $11/2$ & \textbf{8} & 8 & H : $w$, L : $c$ \\
+$\infty$ & $\mathbf{96/5}$ & $78/5$ & $96/5=19{,}2$ & $32/5$ & $\mathbf{48/5}$ & $48/5=9{,}6$ & $\pistar$ : H : $w$, L : $c$ \\
+\bottomrule
+\end{tabular}
+\end{center}}
+À $k=1$, l'agent ne voit qu'un pas : en L, travailler rapporte 4 en moyenne, recharger 0. À $k=2$, recharger
+donne accès à $V_1(H)=12$ et devient meilleur. La politique est déjà optimale à $k=2$ alors que les valeurs
+bougent encore (« \en{policy may converge long before values do} », slide 54).
+
+% À VÉRIFIER : Lecture 7-8. (1) Deux écritures de Bellman : slides 43, 53, 59 avec R(s,a,s') dans la somme ;
+% slides 35-36, 48, 51-52, 54, 57, 60 avec R(s) hors de la somme. (2) Slide 52 : V_k calculé à partir de V_{k-1} ;
+% slide 53 (pseudo-code) : mise à jour en place V(s) := max_a Q(s,a) dans la boucle sur s.
+\begin{alerte}
+Lecture 7-8, deux écarts à connaître. (1) \textbf{Deux écritures.} Slides 43 et 53 :
+$Q(s,a)=\sum_{s'}T(s,a,s')[R(s,a,s')+\gamma V(s')]$, celle de cette fiche et du Lab 5. Slides 48 à 52 :
+$V_k(s)=R(s)+\gamma\max_a\sum_{s'}T(s,a,s')\,V_{k-1}(s')$, où la récompense dépend seulement de l'état et sort
+de la somme. Prendre celle de l'énoncé : si on donne $R(s)$, c'est la seconde. (2) \textbf{Mise à jour.} La
+slide 52 calcule $V_k$ à partir de $V_{k-1}$ ; le pseudo-code de la slide 53 écrase $V(s)$ au fur et à mesure.
+Ici, en traitant H puis L, le premier passage donnerait $V(H)=12$ puis $V(L)=\max(4,\ 0+\dem\cdot12)=6$ au lieu
+de 4. La limite est la même. À la main, on suit la slide 52 (colonnes $V_{k-1}$ puis $V_k$).
+\end{alerte}
+
+\begin{erreur}
+Oublier $\gamma$, ou l'appliquer aussi à la récompense. Oublier une issue de la somme (les probabilités d'une
+action doivent sommer à 1). Faire la moyenne des actions au lieu du max. Utiliser $V_k(H)$ tout juste
+calculé pour obtenir $V_k(L)$. Donner une valeur non nulle à l'état terminal.
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:pi}{\en{Policy evaluation}, puis \en{policy improvement}}
+
+\quand Annale Q38 (\en{value iteration} et \en{policy iteration} donnent la même politique optimale). Calcul
+probable : « évaluer la politique $\pi$ », « la politique est-elle améliorable ». Voir fiche C6,
+\en{policy iteration}.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item \textbf{Évaluation.} La politique fixe une action par état : plus de max.
+        $\Vpi(s)=\sum_{s'}T(s,\pi(s),s')\bigl[R(s,\pi(s),s')+\gamma\,\Vpi(s')\bigr]$.
+  \item Écrire une équation par état non terminal. C'est un système \textbf{linéaire} : le résoudre par
+        substitution. Variante : itérer $V^{\pi}_{k+1}$ à partir de $V^{\pi}_{k}$, en partant de 0.
+  \item \textbf{Amélioration.} Avec ces $\Vpi$, calculer $Q(s,a)$ pour \emph{toutes} les actions et poser
+        $\pi'(s)=\argmax_a Q(s,a)$.
+  \item Si $\pi'=\pi$, la politique est optimale. Sinon, recommencer avec $\pi'$.
+\end{enumerate}
+\end{methode}
+
+\exd Politique de départ $\pi_0$ : attendre en H, travailler en L.
+\begin{itemize}
+  \item \textbf{Évaluation de $\pi_0$.} $V(H)=6+\dem V(H)$, donc $V(H)=12$.
+        $V(L)=\dem\bigl(12+\dem V(L)\bigr)+\dem(-4)=4+\tfrac14 V(L)$, donc $V(L)=\tfrac{16}{3}\approx5{,}3$.
+        Par itération depuis 0, $V(H)$ vaut 6, 9, $10{,}5$, $11{,}25$, \dots{} et tend vers 12.
+  \item \textbf{Amélioration.} En H : $Q(H,w)=\dem(12+\dem\cdot12)+\dem(12+\dem\cdot\tfrac{16}{3})=9+\tfrac{22}{3}
+        =\tfrac{49}{3}\approx16{,}3$, contre $Q(H,a)=12$ : on passe à $w$. En L : $Q(L,c)=0+\dem\cdot12=6$,
+        contre $Q(L,w)=\tfrac{16}{3}$ : on passe à $c$. Donc $\pi_1$ : $w$ en H, $c$ en L.
+  \item \textbf{Évaluation de $\pi_1$.} $V(H)=12+\tfrac14V(H)+\tfrac14V(L)$ et $V(L)=\dem V(H)$. En substituant :
+        $V(H)=12+\tfrac38V(H)$, donc $V(H)=\tfrac{96}{5}=19{,}2$ et $V(L)=9{,}6$.
+  \item \textbf{Amélioration.} $Q(H,a)=6+\dem\cdot19{,}2=15{,}6<19{,}2$ et
+        $Q(L,w)=\dem(12+4{,}8)-2=6{,}4<9{,}6$. Rien ne change : $\pi_1$ est optimale.
+\end{itemize}
+C'est la politique trouvée par \en{value iteration} (méthode~\ref{m:vi}), avec les valeurs exactes dès la
+deuxième évaluation.
+
+\begin{erreur}
+Garder un max dans l'évaluation. Évaluer l'action choisie par $\pi$ avec le mauvais $s'$. Dans l'amélioration,
+réutiliser d'anciennes valeurs au lieu de $\Vpi$. S'arrêter après l'évaluation sans tester les autres actions.
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:ql}{Q-learning : mise à jour de la Q-table, action $\varepsilon$-greedy}
+
+\quand Annale Q39 (Q-learning est \en{model-free}). Calcul probable : « donner la nouvelle valeur de $Q(s,a)$
+après la transition $(s,a,r,s')$ ». Voir fiche C6, Q-learning, et fiche LAB5.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item Lire la transition $(s,a,r,s')$ : état, action faite, récompense reçue, état d'arrivée.
+  \item Chercher le max de la \textbf{ligne $s'$} de la Q-table : $\max_{a'}Q(s',a')$. Si $s'$ est terminal : 0.
+  \item $\textit{sample}=r+\gamma\max_{a'}Q(s',a')$.
+  \item $Q(s,a)\leftarrow(1-\alpha)\,Q(s,a)+\alpha\cdot\textit{sample}$. Même chose écrite autrement (slide 81) :
+        $Q(s,a)\leftarrow Q(s,a)+\alpha\,\bigl(\textit{sample}-Q(s,a)\bigr)$.
+  \item Une seule case change. La transition suivante utilise la table mise à jour.
+  \item $\varepsilon$-greedy (Lab 5) : avec probabilité $\varepsilon$, une action au hasard ; sinon
+        $\argmax_a Q(s,a)$.
+\end{enumerate}
+\end{methode}
+
+\exd $\alpha=\dem$, $\gamma=\dem$. Le robot ne connaît ni $T$ ni $R$, il observe trois transitions.
+{\small
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+Q-table initiale & $w$ & autre action \\
+\midrule
+H & 8 & $a$ : 6 \\
+L & 2 & $c$ : 4 \\
+\bottomrule
+\end{tabular}
+\qquad
+\begin{tabular}{lcc}
+\toprule
+Q-table finale & $w$ & autre action \\
+\midrule
+H & \textbf{11} & $a$ : 6 \\
+L & $\mathbf{-1}$ & $c$ : $\mathbf{19/4}$ \\
+\bottomrule
+\end{tabular}
+\end{center}}
+\begin{enumerate}
+  \item $(H,w,+12,L)$ : $\max_{a'}Q(L,a')=\max(2,4)=4$. $\textit{sample}=12+\dem\cdot4=14$.
+        $Q(H,w)\leftarrow\dem\cdot8+\dem\cdot14=\mathbf{11}$.
+  \item $(L,c,0,H)$ : $\max_{a'}Q(H,a')=\max(11,6)=11$, avec la valeur \emph{mise à jour}.
+        $\textit{sample}=0+\dem\cdot11=\tfrac{11}{2}$. $Q(L,c)\leftarrow\dem\cdot4+\dem\cdot\tfrac{11}{2}=\mathbf{\tfrac{19}{4}}$.
+  \item $(L,w,-4,P)$ : P est terminal, le max vaut 0. $\textit{sample}=-4$.
+        $Q(L,w)\leftarrow\dem\cdot2+\dem\cdot(-4)=\mathbf{-1}$.
+\end{enumerate}
+Politique gloutonne lue dans la table finale : $w$ en H (11 contre 6), $c$ en L ($19/4$ contre $-1$).
+\textbf{$\varepsilon$-greedy} en H avec $\varepsilon=0{,}2$ et deux actions : $P(w)=0{,}8+0{,}2\cdot\dem=0{,}9$ et
+$P(a)=0{,}1$. La mise à jour n'utilise que $(s,a,r,s')$ : c'est pour cela que Q-learning est \en{model-free}.
+
+\begin{erreur}
+Prendre le max sur la ligne de $s$ au lieu de $s'$. Prendre $Q(s',a)$ pour la même action $a$ au lieu du max.
+Oublier que le max vaut 0 dans un état terminal. Inverser $\alpha$ et $1-\alpha$. Modifier plusieurs cases.
+Utiliser $T$ : Q-learning ne le connaît pas.
+\end{erreur}
+
+% =====================================================================
+\methodesec{m:raisonner}{Raisonner sur $\gamma$, sur $R$ et sur les inégalités}
+
+\quand Annale Q33 à Q38 (5,25 points de Vrai/Faux et QCM). Chaque réponse se justifie par un petit calcul sur
+le robot. Voir fiche C6.
+
+\begin{methode}[Recette]
+\begin{enumerate}
+  \item « Garanti », « toujours » : chercher un contre-exemple chiffré. Un seul suffit pour répondre Faux.
+  \item Comparer deux politiques ou deux actions : calculer leurs $Q$ et comparer.
+  \item Effet de $\gamma$ : écrire la valeur de « maintenant » et celle de « plus tard » ($\gamma^t\times$
+        récompense), puis faire varier $\gamma$.
+\end{enumerate}
+\end{methode}
+
+\exd Sur le robot, avec $\pi_0$ (attendre en H, travailler en L) et $\pistar$ (travailler en H, recharger en L).
+{\small
+\begin{center}
+\begin{tabular}{lcccc}
+\toprule
+ & $(H,w)$ & $(H,a)$ & $(L,w)$ & $(L,c)$ \\
+\midrule
+$Q^{\pi_0}(s,a)$ & $49/3\approx16{,}3$ & 12 & $16/3\approx5{,}3$ & 6 \\
+$\Qstar(s,a)$ & $19{,}2$ & $15{,}6$ & $6{,}4$ & $9{,}6$ \\
+\bottomrule
+\end{tabular}
+\end{center}}
+\begin{itemize}
+  \item \textbf{Q33, $\Qpi(s,a)\le\Qstar(s,a)$ pour tout $s,a$.} Vérifié case par case dans le tableau. Après
+        la première action, suivre $\pi$ ne peut pas rapporter plus que suivre $\pistar$. Il y a égalité partout
+        quand $\pi$ est optimale.
+  \item \textbf{Q36, $\Vstar(s)=\max_a\Qstar(s,a)$.} $\Vstar(H)=\max(19{,}2\,;\,15{,}6)=19{,}2$ et
+        $\Vstar(L)=\max(6{,}4\,;\,9{,}6)=9{,}6$. Le min donnerait la pire action. L'$\argmax$ donne une action
+        ($\pistar$), pas une valeur. La somme n'a pas de sens.
+  \item \textbf{Q35, $\gamma$ plus petit favorise le court terme : Vrai.} En L, travailler paie tout de suite
+        (4 en moyenne), recharger paie plus tard ($\gamma\,V(H)$). Avec $\gamma=\dem$ : $\Qstar(L,c)=9{,}6>
+        \Qstar(L,w)=6{,}4$, on recharge. Avec $\gamma=\tfrac14$ : $\Qstar(L,w)\approx4{,}57>\Qstar(L,c)\approx3{,}59$,
+        on travaille. Avec $\gamma=0$ : 4 contre 0. Version minimale : 4 maintenant ou 10 au pas suivant ;
+        attendre vaut $10\gamma$, préférable seulement si $\gamma>0{,}4$.
+  \item \textbf{Q34, changer $R$ garde la politique optimale : Faux.} Si attendre en H rapporte 12 au lieu
+        de 6 : attendre toujours vaut $V(H)=12+\dem V(H)$, soit 24, et travailler vaut
+        $12+\dem(\dem\cdot24+\dem\cdot12)=21<24$. $\pistar(H)$ devient « attendre ». Hors cours : multiplier
+        toutes les récompenses par une constante positive ne change pas $\pistar$.
+  \item \textbf{Q37, \en{value iteration} converge si $0<\gamma<1$ : Vrai.} Écart $\max_s|\Vstar(s)-V_k(s)|$ pour
+        $k=0,1,2,3$ : $19{,}2$ ; $7{,}2$ ; $3{,}6$ ; $1{,}7$. Il est au moins divisé par 2 à chaque itération,
+        c'est-à-dire multiplié par $\gamma$ au plus (argument de contraction, hors cours).
+  \item \textbf{Q38, la politique de \en{value iteration} est meilleure que celle de \en{policy iteration} :
+        Faux.} Les deux méthodes rendent la même politique optimale (méthodes~\ref{m:vi} et~\ref{m:pi}).
+\end{itemize}
+
+\begin{erreur}
+Inverser le sens de $\Qpi\le\Qstar$. Lire « $\gamma$ petit » comme « patient ». Croire que $\pistar$ ne dépend
+que de $T$. Confondre $\max$ (une valeur) et $\argmax$ (une action).
+\end{erreur}
+
+% =====================================================================
+\section*{Tableau de synthèse : type de question, méthode, erreur à éviter}
+{\small
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.7cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Type de question & Méthode & Erreur à éviter \\
+\midrule
+« Tracer le \en{constraint graph} » (Q29) & \ref{m:formuler} : une arête par paire liée &
+  Une arête par phrase ; arête entre variables non liées \\
+« Dérouler backtracking » & \ref{m:backtracking} : arbre, tests avec les variables affectées &
+  Mauvais retour arrière ; continuer après la solution \\
+« Quelle variable, quelle valeur ensuite » (Q26) & \ref{m:ordre} : MRV, puis \en{degree}, puis LCV &
+  Plus grand domaine ; LCV qui élimine le plus \\
+« \en{Forward checking} après $V=v$ » (Q30) & \ref{m:fc} : voisins de $V$ seulement &
+  Toucher une variable non voisine ; propager \\
+« \en{Arc consistency} sur tout le graphe » (Q31) & \ref{m:ac3} : file d'arcs, ou tours jusqu'à stabilité &
+  Un seul passage ; retirer du mauvais côté \\
+« Min-conflicts : quelle variable, quelle valeur » (Q32) & \ref{m:minconf} : conflits par variable, puis par valeur &
+  Variable sans conflit ; départage oublié \\
+« Calculer $V_k$, $Q_k$, la politique » & \ref{m:vi} : somme sur $s'$, puis max &
+  Oublier $\gamma$ ou une issue ; valeurs de la même itération \\
+« Évaluer $\pi$, l'améliorer » (Q38) & \ref{m:pi} : système linéaire, puis $\argmax$ &
+  Garder un max dans l'évaluation \\
+« Nouvelle valeur de $Q(s,a)$ » (Q39) & \ref{m:ql} : \textit{sample}, puis moyenne pondérée par $\alpha$ &
+  Max sur la mauvaise ligne ; terminal non nul \\
+« Vrai ou faux sur $\gamma$, $R$, $\Qpi$, $\Vstar$ » (Q33--Q37) & \ref{m:raisonner} : contre-exemple chiffré &
+  Sens de l'inégalité ; max contre $\argmax$ \\
+\bottomrule
+\end{tabularx}
+\end{center}}
+
+\end{document}

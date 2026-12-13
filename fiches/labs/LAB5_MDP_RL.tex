@@ -1,0 +1,348 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+% Numérotation des parties comme dans l'énoncé du lab (I, II.1, II.2, III, IV)
+\newcommand{\partie}[1]{\renewcommand{\theexo}{#1}}
+\newcommand{\cel}[1]{{\small[cell.~#1]}}
+% Questions de compréhension, en petit
+\makeatletter
+\newenvironment{qr}{\par\smallskip\small\textbf{Questions de compréhension.}\par\nobreak\@beginparpenalty=10000
+  \begin{enumerate}[label=\textbf{\arabic*.},leftmargin=1.6em,itemsep=0pt,topsep=1pt]}{\end{enumerate}\par}
+\makeatother
+% Grille 4 x 4 du lac : #1 = titre, #2 = liste « état/ligne du haut/ligne du bas »
+\newcommand{\lac}[2]{%
+  \begin{tikzpicture}[x=1.0cm,y=0.9cm]
+    \foreach \s in {5,7,11,12} {\pgfmathsetmacro\c{mod(\s,4)}\pgfmathsetmacro\r{floor(\s/4)}
+      \fill[black!22] (\c,-\r) rectangle ++(1,-1);}
+    \fill[black!8] (3,-3) rectangle ++(1,-1);
+    \foreach \i in {0,...,4} {\draw (\i,0) -- (\i,-4); \draw (0,-\i) -- (4,-\i);}
+    \foreach \s/\h/\b in {#2} {\pgfmathsetmacro\c{mod(\s,4)}\pgfmathsetmacro\r{floor(\s/4)}
+      \node[font=\tiny,anchor=north west,inner sep=1.5pt] at (\c,-\r) {\s};
+      \node[font=\small] at (\c+0.56,-\r-0.42) {\h};
+      \node[font=\scriptsize] at (\c+0.5,-\r-0.78) {\b};}
+    \node[font=\footnotesize,above] at (2,0) {#1};
+  \end{tikzpicture}}
+\clubpenalty=10000 \widowpenalty=10000
+\begin{document}
+\fiche{LAB5}{MDP et RL : Frozen Lake}{Lab 5 -- Markov Decision Processes and Reinforcement Learning}
+
+\textit{Sources : énoncé et notebook rendu du Lab~5 (parties I à IV) ; cours : Lecture~7-8 (fiche C6).
+Les chiffres viennent des sorties du notebook rendu : « cell.~$n$ » désigne la cellule $n$ (comptées à partir de 0,
+markdown compris). Réglages communs : $\gamma=0.99$, seuil $\theta=10^{-6}$, taux de succès mesurés sur 10\,000 épisodes.
+Les temps dépendent de la machine. La fiche rappelle les idées, pas le code.}
+
+\begin{center}
+\lac{Carte et numéros d'état}{0/S/,1/F/,2/F/,3/F/,4/F/,5/H/,6/F/,7/H/,8/F/,9/F/,10/F/,11/H/,12/H/,13/F/,14/F/,15/G/}\hfill
+\lac{Lac glissant : $\pistar$ et $\Vstar$ \cel{34}}{0/$\leftarrow$/0.542,1/$\uparrow$/0.499,2/$\uparrow$/0.471,3/$\uparrow$/0.457,
+  4/$\leftarrow$/0.558,5/H/,6/$\leftarrow$/0.358,7/H/,8/$\uparrow$/0.592,9/$\downarrow$/0.643,10/$\leftarrow$/0.615,11/H/,
+  12/H/,13/$\rightarrow$/0.742,14/$\downarrow$/0.863,15/G/}\hfill
+\lac{Lac déterministe : $\pistar$ et $\Vstar$ \cel{38}}{0/$\downarrow$/0.951,1/$\rightarrow$/0.961,2/$\downarrow$/0.970,3/$\leftarrow$/0.961,
+  4/$\downarrow$/0.961,5/H/,6/$\downarrow$/0.980,7/H/,8/$\rightarrow$/0.970,9/$\downarrow$/0.980,10/$\downarrow$/0.990,11/H/,
+  12/H/,13/$\rightarrow$/0.990,14/$\rightarrow$/1.000,15/G/}
+
+{\footnotesize S : départ (état 0), F : glace, H : trou (états 5, 7, 11, 12), G : but (état 15). État $= 4\times\text{ligne}+\text{colonne}$.}
+\end{center}
+
+% ====================================================================
+\partie{I}
+\begin{exo}[L'API Gymnasium et Frozen Lake vu comme un MDP]
+\outils fiche C6 : définition d'un MDP (états, actions, modèle de transition $T(s,a,s')$, récompense, états terminaux),
+\en{discount factor} $\gamma$, \en{policy}.
+
+\meth \textbf{L'API est la même pour tous les environnements.} On crée le lac avec \texttt{gym.make("FrozenLake-v1")}.
+\texttt{reset()} démarre un épisode et rend (\texttt{observation}, \texttt{info}). \texttt{step(action)} joue une action et rend
+cinq valeurs :
+\begin{center}\small
+\begin{tabular}{@{}l l@{}}
+\toprule
+\texttt{observation} & le nouvel état (ici l'observation \emph{est} l'état : l'agent sait toujours où il est)\\
+\texttt{reward} & la récompense de ce pas\\
+\texttt{terminated} & vrai si l'épisode finit dans un état terminal \emph{du MDP} : un trou ou le but\\
+\texttt{truncated} & vrai si l'épisode est coupé par la limite de temps : 100 pas (200 sur le lac $8\times 8$)\\
+\texttt{info} & informations annexes ; ici la probabilité de la transition qui vient d'avoir lieu\\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{Le MDP.} \emph{États} : les 16 cases (\texttt{observation\_space} = \texttt{Discrete(16)}). \emph{Actions} :
+0 = \en{left}, 1 = \en{down}, 2 = \en{right}, 3 = \en{up} (\texttt{Discrete(4)}). \emph{Récompense} : 1 pour la transition qui
+entre dans le but, 0 pour toute autre, y compris une chute : récompense rare (\en{sparse}), sans pénalité.
+\emph{Transitions} : avec \texttt{is\_slippery=True} (défaut), l'agent part dans la direction choisie avec probabilité 1/3 et
+glisse à $90^\circ$ d'un côté ou de l'autre avec probabilité 1/3 chacun ; jamais à l'opposé ; contre un mur, il reste sur place.
+Exemple \cel{16} : état 6, \en{left} : état 5 (trou), 2 ou 10, chacun 1/3. État 0, \en{left} \cel{20} : état 0 avec
+probabilité 2/3, état 4 avec 1/3. Avec \texttt{is\_slippery=False}, le lac est déterministe.
+\emph{Modèle} : \texttt{P[s][a]} liste les issues (probabilité, $s'$, récompense, \texttt{terminated}).
+$\gamma$ ne vient pas de l'environnement : on le choisit. La limite de temps est hors du MDP (l'état ne contient pas le compteur).
+
+\retenir
+\begin{itemize}
+  \item \textbf{\texttt{terminated} ou \texttt{truncated}} : épisode aléatoire \cel{21}, chute dans le trou 5 au 2\textsuperscript{e}
+  pas : \texttt{terminated}. Politique « toujours \en{left} » sur le lac déterministe \cel{22} : l'agent reste en 0 contre le mur,
+  arrêt après 100 pas : \texttt{truncated}.
+  \item \textbf{Politiques simples} \cel{24}, taux de succès (fraction d'épisodes qui atteignent le but) : actions aléatoires
+  0.0156 ; toujours \en{right} 0.0310 ; toujours \en{down} 0.0467 ; \en{down} ou \en{right} selon la colonne 0.0474
+  (intervalles à 95\,\% de $\pm 0.002$ à $\pm 0.004$). Toutes sous 5\,\% : la route la plus courte fait 6 pas, chaque pas ne va où
+  l'on veut qu'une fois sur trois, et ces politiques longent les trous.
+  \item \textbf{Un épisode ne juge pas une politique} : il vaut 0 ou 1. « Toujours \en{right} » mesurée 20 fois \cel{25} :
+  de 0 à 0.10 avec 10 épisodes, de 0.024 à 0.038 avec 1\,000. La dispersion suit $\sqrt{p(1-p)/n}$.
+\end{itemize}
+
+\begin{qr}
+  \item \emph{En quoi la différence terminated / truncated compte-t-elle pour Q-learning ?}
+  \rep Après \texttt{terminated}, la cible ne contient aucune valeur future. Après \texttt{truncated}, l'état a encore un avenir :
+  on garde $\gamma\max_{a'}Q(s',a')$.
+  \item \emph{Dans l'état 6, l'agent choisit left. Peut-il arriver en 7 ?}
+  \rep Non : 7 est à l'opposé. Il va en 5 (trou), 2 ou 10.
+\end{qr}
+\end{exo}
+
+% ====================================================================
+\partie{II.1}
+\begin{exo}[Value iteration (le modèle est connu)]
+\outils fiche C6 : équation de Bellman, \en{value iteration}, \en{policy extraction}, convergence.
+
+\meth On part de $V_0(s)=0$ et on applique à \emph{tous} les états, à partir des valeurs du passage précédent :
+\[
+  V_{k+1}(s) \;=\; \max_a \sum_{s'} T(s,a,s')\,\bigl[R(s,a,s') + \gamma\,V_k(s')\bigr]
+\]
+Une transition terminale n'ajoute aucun terme futur. Un passage sur tous les états est un \en{sweep} (une \og itération $k$\fg{} du cours). \textbf{Test d'arrêt} : le plus grand changement
+du sweep, $\max_s\lvert V_{k+1}(s)-V_k(s)\rvert$, est inférieur à $\theta$. \textbf{Politique} : dans chaque état, l'action qui
+atteint le max (\en{one-step look-ahead}).
+Le cours écrit $V(s)=R(s)+\gamma\max_a\sum_{s'}T(s,a,s')V(s')$, récompense attachée à l'état ; le lab l'attache à la transition,
+comme Gymnasium. C'est le même algorithme.
+
+\retenir
+\begin{itemize}
+  \item \textbf{Lac glissant} \cel{34} : \textbf{305 sweeps}, $V(0)=0.542$. Les valeurs les plus grandes sont près du but
+  ($V(14)=0.863$, $V(13)=0.742$). L'état 6, entre deux trous, ne vaut que 0.358.
+  \item \textbf{Un trou vaut 0, le but aussi} : après eux plus rien à gagner. La récompense 1 est payée sur la transition qui
+  \emph{entre} dans le but : elle est comptée dans $V(13)$ et $V(14)$.
+  \item \textbf{L'action optimale ne pointe pas toujours vers le but : \en{left} dans l'état 4} \cel{35}.\\
+  $Q(4,\text{\en{left}})=\tfrac{0.99}{3}\,[V(4)+V(0)+V(8)]=0.33\times 1.692=\mathbf{0.558}$ : mur (reste en 4), haut (0), bas (8), aucun trou.\\
+  $Q(4,\text{\en{down}})=\tfrac{0.99}{3}\,[V(8)+V(4)+V(5)]=0.33\times 1.150=\mathbf{0.380}$ : une fois sur trois, le trou 5.\\
+  La politique \emph{se sert du mur} : pousser contre lui annule la direction dangereuse, et c'est la glissade qui fait avancer.
+  Même idée pour \en{left} en 0 et \en{up} en 1, 2, 3. En 6, \en{left} et \en{right} sont à égalité (0.358).
+  \item \textbf{Taux de succès de la politique optimale} \cel{36, 37} : 0.7476 $\pm$ 0.0085 simulé ; probabilité exacte, calculée
+  avec le modèle : \textbf{0.7402} en 100 pas, 0.8235 sans limite de temps. Moins de 1 pour deux raisons : la glace reste aléatoire
+  (dans l'état 6, une chute sur trois), et la politique prudente est lente (la limite de 100 pas coûte 8 points).
+  \item \textbf{Lac déterministe} \cel{38} : \textbf{7 sweeps}, $V(s)=0.99^{\,d-1}$ avec $d$ le nombre de pas jusqu'au but
+  ($V(14)=1$, $V(0)=0.99^5=0.951$), politique = plus court chemin (6 pas), succès 1.0. Seul $\gamma$ pousse à se dépêcher.
+\end{itemize}
+
+\begin{qr}
+  \item \emph{Pourquoi 7 sweeps sur le lac déterministe et 305 sur le lac glissant ?}
+  \rep Déterministe : la valeur du but recule d'une case par sweep, le plus long plus court chemin fait 6 pas, le 7\textsuperscript{e}
+  sweep ne change rien. Glissant : l'agent peut repasser par les mêmes états, les valeurs se corrigent en boucle et convergent
+  géométriquement.
+  \item \emph{Un changement inférieur à $\theta$ garantit-il des valeurs à $\theta$ près de $\Vstar$ ?}
+  \rep Non. \emph{Hors cours} : l'écart est borné par $\theta\gamma/(1-\gamma)\approx 10^{-4}$ ici.
+\end{qr}
+\end{exo}
+
+% ====================================================================
+\partie{II.2}
+\begin{exo}[Policy iteration]
+\outils fiche C6 : \en{policy evaluation}, \en{policy improvement}, comparaison avec \en{value iteration}, complexités.
+
+\meth Politique de départ : « toujours \en{left} » (elle vaut 0 partout : elle n'entre jamais dans le but). On répète :
+\begin{enumerate}[label=\arabic*.]
+  \item \textbf{\en{Policy evaluation}} : $V(s)\leftarrow\sum_{s'}T(s,\pi(s),s')\,[R(s,\pi(s),s')+\gamma V(s')]$, par sweeps, jusqu'à un
+  changement inférieur à $\theta$. Pas de max : une seule action par état. Chaque évaluation repart des valeurs de la politique
+  précédente (\en{warm start}).
+  \item \textbf{\en{Policy improvement}} : $\pi(s)\leftarrow\argmax_a\sum_{s'}T(s,a,s')\,[R(s,a,s')+\gamma V(s')]$.
+\end{enumerate}
+\textbf{Test de stabilité} : on s'arrête quand l'amélioration ne change aucune action. On ne remplace une action que si une
+autre est \emph{strictement} meilleure, sinon deux actions à égalité (état 6) pourraient s'échanger sans fin.
+
+\retenir
+\begin{itemize}
+  \item \cel{44} \textbf{7 itérations, 809 sweeps d'évaluation} (par itération : 1, 24, 108, 102, 153, 216, 205) ; sans \en{warm start},
+  1\,066 sweeps \cel{45}. $V(0)$ reste à 0 pendant trois itérations (la politique s'améliore d'abord près du but),
+  puis 0.179, 0.345, 0.533, 0.542.
+  \item \textbf{Même résultat que \en{value iteration}} \cel{45} : valeurs égales à $1.7\times 10^{-7}$ près, même action dans les
+  11 états non terminaux, même succès. Les deux méthodes ne pourraient différer que sur une égalité, sans effet sur la valeur.
+  \item \textbf{Itération $\neq$ sweep.} Un sweep de \en{value iteration} : 16 états $\times$ 4 actions. Un sweep d'évaluation :
+  16 états $\times$ 1 action. Une itération de \en{policy iteration} : une évaluation complète (ici 1 à 216 sweeps) plus une
+  amélioration. En \en{backups} (une espérance pour un couple état-action) : VI $305\times 16\times 4=19\,520$ ;
+  PI $809\times 16+7\times 16\times 4=13\,392$, soit 30\,\% de moins.
+  \item Le cours donne $\bigO(S^2A)$ par itération de VI et $\bigO(S^2)$ par itération d'évaluation. Ici chaque couple $(s,a)$ a
+  au plus 3 successeurs : un sweep coûte de l'ordre de $S\times A$ opérations.
+\end{itemize}
+
+\begin{qr}
+  \item \emph{Quel test arrête policy iteration ? Quel test arrête une évaluation ?}
+  \rep L'algorithme : la politique ne change plus. Une évaluation : le changement des valeurs passe sous $\theta$.
+  \item \emph{7 itérations contre 305 sweeps : policy iteration est-elle 40 fois plus rapide ?}
+  \rep Non, les unités diffèrent. En backups, le gain est de 30\,\% ; en temps, 10~ms contre 16~ms.
+\end{qr}
+\end{exo}
+
+% ====================================================================
+\partie{III}
+\begin{exo}[Q-learning (le modèle n'est pas lu)]
+\outils fiche C6 : \en{model-free learning}, Q-learning (\en{sample-based Q-value iteration}), \en{learning rate} $\alpha$,
+Q-table, \en{off-policy}, conditions de convergence. \textbf{$\varepsilon$-greedy} : le cours dit seulement qu'il faut explorer
+assez ; la règle a été vue en lab.
+
+\meth L'agent n'appelle que \texttt{reset()} et \texttt{step()}. Q-table $16\times 4$ initialisée à 0. À chaque pas :
+\begin{pseudocode}
+a ← action aléatoire avec probabilité $\varepsilon$, sinon $\argmax_{a}$ Q(s,a)       (*\textit{$\varepsilon$-greedy}*)
+jouer a ; observer r, s', terminated
+Q(s,a) ← Q(s,a) + $\alpha$ [ r + $\gamma\,\max_{a'}$ Q(s',a') - Q(s,a) ]      (*\textit{cible = r seul si terminated}*)
+\end{pseudocode}
+C'est la formule du cours $Q(s,a)\leftarrow(1-\alpha)\,Q(s,a)+\alpha\cdot\text{sample}$, avec
+$\text{sample}=r+\gamma\max_{a'}Q(s',a')$. Le crochet est l'erreur TD (cible moins estimation).
+Réglages : 20\,000 épisodes, $\alpha=0.1$, $\varepsilon=1$ au départ, multiplié par 0.999 après chaque épisode, plancher 0.01
+(0.37 après 1\,000 épisodes, 0.01 vers l'épisode 4\,600).
+
+\textbf{La mise à jour avec des nombres} \cel{54}, sur la table apprise :
+\begin{itemize}
+  \item \emph{transition terminale} : état 14, \en{down}, arrivée en 15, $r=1$. $Q(14,\text{\en{down}})=0.7961$ ; cible $=1$ ;
+  erreur $=+0.2039$ ; nouvelle valeur $0.7961+0.1\times 0.2039=\mathbf{0.8165}$.
+  \item \emph{transition non terminale} : état 0, \en{left}, retour en 0, $r=0$. Cible $=0+0.99\times 0.5506=0.5451$ ;
+  erreur $=-0.0055$ ; $Q(0,\text{\en{left}})$ passe de 0.5506 à $0.5506-0.1\times 0.0055=\mathbf{0.5500}$.
+\end{itemize}
+
+\retenir
+\begin{itemize}
+  \item \textbf{Courbe d'apprentissage} \cel{51, 52} : 717\,626 pas, soit 36 par épisode. Le taux de succès par blocs de 500
+  épisodes part de 0.03 ($\varepsilon$ proche de 1, jeu presque aléatoire), monte pendant que $\varepsilon$ décroît, puis oscille
+  entre 0.62 et 0.72 (lecture de la figure) sous l'optimum 0.740 ; 0.643 sur les 1\,000 derniers épisodes.
+  \item \textbf{Q-table et politique apprise} \cel{53} : $\max_a Q(0,a)=0.551$ pour $\Vstar(0)=0.542$ ; écart maximal avec $\Vstar$ : 0.13.
+  La politique \en{greedy} est optimale dans 10 des 11 états non terminaux. L'erreur : état 2, \en{down} au lieu de \en{up}
+  ($\Qstar$ : 0.434 contre 0.471). Succès : 0.7354 $\pm$ 0.0086 simulé, \textbf{0.7281} exact (optimum 0.7402).
+  \item \textbf{Succès à l'entraînement $\neq$ succès de la politique \en{greedy}} \cel{55} : la même table jouée avec
+  $\varepsilon=0$ ; 0.01 ; 0.1 ; 0.3 ; 1 donne 0.736 ; 0.684 ; 0.401 ; 0.158 ; 0.012. Explorer coûte : une action aléatoire près d'un trou
+  peut finir l'épisode.
+\end{itemize}
+
+\noindent
+\begin{minipage}[t]{0.47\textwidth}\centering\small\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}l r r r r r@{}}
+\toprule
+$\alpha$ & 0.01 & 0.05 & 0.1 & 0.3 & 0.9\\
+\midrule
+succès moyen & 0.074 & 0.732 & 0.692 & 0.694 & 0.518\\
+pire graine & 0.054 & 0.730 & 0.601 & 0.511 & 0.200\\
+\bottomrule
+\end{tabular}
+
+{\footnotesize Décroissance 0.999, 5 graines \cel{56}.}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.51\textwidth}\centering\small\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+facteur de $\varepsilon$ & 0.99 & 0.995 & 0.999 & 0.9998\\
+\midrule
+$\varepsilon=0.01$ à l'épisode & 459 & 919 & 4\,603 & 23\,024\\
+succès \en{greedy} moyen & 0.731 & 0.736 & 0.692 & 0.740\\
+succès à l'entraînement & 0.689 & 0.691 & 0.682 & 0.632\\
+\bottomrule
+\end{tabular}
+
+{\footnotesize $\alpha=0.1$, 5 graines \cel{56}. Succès \en{greedy} : probabilité exacte.\\
+Avec 0.9998, le plancher n'est pas atteint en 20\,000 épisodes.}
+\end{minipage}
+
+\smallskip
+\begin{itemize}
+  \item \textbf{Rôle de $\alpha$.} Trop petit (0.01) : 20\,000 épisodes ne suffisent pas, $\max_a Q(0,a)$ est encore à 0.06.
+  Trop grand (0.9) : la cible est aléatoire (trois états suivants possibles), $Q$ suit le dernier tirage au lieu de moyenner.
+  $Q(14,\text{\en{down}})$ sur les 2\,000 derniers épisodes \cel{58} : écart-type 0.040 avec $\alpha=0.1$, 0.123 avec $\alpha=0.9$
+  ($\Qstar=0.863$). Avec $\alpha$ constant, les estimations ne se stabilisent jamais tout à fait.
+  \item \textbf{Rôle de $\varepsilon$.} Il règle le compromis exploration / exploitation. Décroissance lente (0.9998) : le succès
+  à l'entraînement est le plus bas, mais les 5 graines finissent avec la politique optimale. Décroissance rapide : l'agent cesse
+  d'explorer avant d'avoir de bonnes estimations ; sur ce petit lac la glace explore un peu à sa place.
+\end{itemize}
+
+\begin{qr}
+  \item \emph{Pourquoi la mise à jour n'a-t-elle pas besoin du modèle ?}
+  \rep Elle n'utilise que $(s,a,r,s')$ rendus par \texttt{step}. \en{Value iteration} moyenne sur les trois états suivants avec
+  leurs probabilités ; Q-learning remplace cette moyenne par l'état réellement tiré, et beaucoup de petites corrections
+  refont la moyenne.
+  \item \emph{Q-learning suit une politique $\varepsilon$-greedy. Quelle politique apprend-il ?}
+  \rep La politique optimale (\en{off-policy} : le max de la cible ne dépend pas de l'action réellement jouée ensuite),
+  aux conditions du cours : explorer assez, et un $\alpha$ qui finit par devenir assez petit, sans décroître trop vite.
+\end{qr}
+\end{exo}
+
+% ====================================================================
+\partie{IV}
+\begin{exo}[Comparer les trois méthodes, puis changer d'échelle ($8\times 8$)]
+\outils fiche C6 : \en{value iteration} et \en{policy iteration} (\en{dynamic programming}, modèle connu), Q-learning (\en{model-free}).
+
+\meth Même lac, même $\gamma$, mêmes épisodes d'évaluation pour les trois politiques, plus la probabilité de succès exacte
+(le modèle ne sert là qu'à \emph{évaluer}). Unité commune de travail : le \en{backup} pour la planification, une mise à jour
+pour Q-learning. Pour chaque méthode on note quand son test d'arrêt se déclenche et quand sa politique devient optimale.
+
+\retenir
+\begin{itemize}
+  \item \textbf{La politique converge avant les valeurs} \cel{64} : celle de \en{value iteration} est optimale dès le sweep 45,
+  le test d'arrêt ne tombe qu'au sweep 305. \en{Policy iteration} : optimale à l'itération 7, la dernière.
+  \item \textbf{Q-learning n'a pas de test d'arrêt et dépend de la graine} : sur 5 graines, politique optimale pour 2 (à partir des
+  épisodes 19\,600 et 18\,000), jamais pour les 3 autres ; succès exact de 0.601 à 0.740. Il fait 717\,626 mises à jour, 37 fois
+  plus que les backups de VI, et prend 500 fois plus de temps (8.2~s contre 16~ms) : chaque mise à jour n'utilise qu'une issue
+  tirée au hasard.
+  \item \textbf{Une mesure simulée est bruitée} : la même politique optimale donne 0.7476 puis 0.7343 selon la graine d'évaluation ;
+  la valeur exacte est 0.7402. Un point d'écart entre deux taux simulés ne prouve rien.
+  \item \textbf{Quand choisir Q-learning} : modèle inconnu ou impossible à écrire (robot réel, simulateur). Modèle donné :
+  VI ou PI, plus rapides, exactes, reproductibles.
+  \item \textbf{Lac $8\times 8$} \cel{69, 70} : 64 états, 11 terminaux (10 trous, le but), limite de 200 pas. L'énoncé n'y demande
+  que VI et PI. VI : 305 $\to$ 370 sweeps. PI : 7 $\to$ 11 itérations, 809 $\to$ 1\,497 sweeps (3\,574 sans \en{warm start}).
+  Mêmes valeurs et même politique pour les deux. $V(0)=0.415$ (route plus longue, donc plus d'escompte) mais succès 0.863 en 200 pas
+  (zone ouverte : on reste loin des trous).
+  \item \textbf{Ce qui change avec la taille} \cel{70, 72} : le travail d'un sweep est proportionnel au nombre d'états
+  (53 $\to$ 237~$\mu$s pour 4 fois plus d'états). Le nombre de sweeps croît lentement (204, 237, 285, 453, 463 pour des lacs
+  aléatoires de côté 4, 8, 12, 16, 20) : il dépend surtout de $\gamma$, de $\theta$ et de la carte.
+  \item \textbf{Q-learning sur le $8\times 8$ : non lancé dans le lab.} Raisonnement, sans mesure : la Q-table passe à $64\times 4$
+  et la récompense est encore plus rare. Tant que le but n'a jamais été atteint, toutes les cibles valent 0 et rien ne s'apprend
+  (sur le $4\times 4$, le jeu aléatoire n'y arrive déjà que dans 1.56\,\% des épisodes). Il faut donc plus d'épisodes et une
+  exploration plus longue.
+\end{itemize}
+\end{exo}
+
+% ====================================================================
+\section*{Hypothèses $\to$ coût $\to$ résultat observé}
+{\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \en{Value iteration} & \en{Policy iteration} & Q-learning\\
+\midrule
+Hypothèses & modèle $T$, $R$ connu ; $\gamma$, $\theta$ & modèle connu ; $\gamma$, $\theta$ ; une politique de départ
+  & aucun modèle : \texttt{reset}, \texttt{step} ; $\alpha$, $\varepsilon$, nombre d'épisodes\\
+Mise à jour & max sur les actions, tous les états & évaluation (une action par état), puis amélioration
+  & un seul $Q(s,a)$ par transition observée\\
+Arrêt & changement $<\theta$ & politique stable & aucun test : budget d'épisodes\\
+Coût, $4\times 4$ & 305 sweeps, 19\,520 backups, 16~ms & 7 itérations, 809 sweeps, 13\,392 backups, 10~ms
+  & 20\,000 épisodes, 717\,626 mises à jour, 8.2~s\\
+Résultat, $4\times 4$ & politique optimale, $V(0)=0.542$, succès exact 0.740 & mêmes valeurs, même politique
+  & graine 0 : un état faux (2), succès 0.728 ; 5 graines : 0.601 à 0.740\\
+Coût, $8\times 8$ & 370 sweeps, 94\,720 backups, 88~ms & 11 itérations, 1\,497 sweeps, 98\,624 backups, 73~ms & non lancé\\
+Résultat, $8\times 8$ & $V(0)=0.415$, succès exact 0.863 & identique & non lancé\\
+\bottomrule
+\end{tabularx}}
+
+\begin{examen}
+Questions probables tirées du lab (V/F : Vrai ou Faux), justification en une ligne.
+\begin{enumerate}[itemsep=0pt]\small
+  \item \emph{V/F : sur le lac glissant, la politique optimale atteint le but à chaque épisode.} \faux. 0.740 en 100 pas,
+  0.824 sans limite : la glace reste aléatoire. Sur le lac déterministe : 1.0.
+  \item \emph{$\varepsilon=0$ pendant tout l'apprentissage : que risque-t-on ?} Aucune exploration : une action sous-estimée au
+  début n'est plus jamais rejouée, son estimation ne se corrige pas, la politique peut rester sous-optimale.
+  \item \emph{QCM : l'épisode s'arrête au 100\textsuperscript{e} pas, sans trou ni but.} \texttt{truncated} vrai, \texttt{terminated} faux.
+  \item \emph{V/F : les politiques trouvées par value iteration sont meilleures que celles de policy iteration.} \faux{}
+  (annale Q38) : mêmes valeurs à $10^{-7}$ près, même politique.
+  \item \emph{QCM : Q-learning est une approche...} \en{model-free} (annale Q39) : il n'utilise que les transitions observées.
+  \item \emph{V/F : la valeur d'un trou est négative.} \faux. Elle vaut 0 : aucune pénalité, et plus rien à gagner ensuite.
+  \item \emph{V/F : dans l'état 4, l'action optimale est down, puisque le but est en bas.} \faux. \en{Left} (0.558 contre 0.380) :
+  aucune issue ne mène au trou.
+  \item \emph{Calcul : $Q(s,a)=0.7961$, $r=1$, transition terminale, $\alpha=0.1$.} $0.7961+0.1\times(1-0.7961)=0.8165$.
+  \item \emph{V/F : avec des transitions aléatoires, un $\alpha$ proche de 1 donne de meilleures estimations.} \faux.
+  $Q$ suit le dernier tirage : avec $\alpha=0.9$, succès moyen 0.518, pire graine 0.200.
+  \item \emph{V/F : une itération de policy iteration coûte autant qu'un sweep de value iteration.} \faux. Elle contient une
+  évaluation complète (ici 1 à 216 sweeps) et une amélioration.
+\end{enumerate}
+\textbf{Pièges.} Confondre le succès à l'entraînement (avec exploration) et celui de la politique \en{greedy}. Croire que
+$V(\text{but})=1$ : la récompense est sur la transition. Oublier qu'un test d'arrêt sur les valeurs ($\theta$) n'est pas un test
+sur la politique.
+\end{examen}
+
+\end{document}

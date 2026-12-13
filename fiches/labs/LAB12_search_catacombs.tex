@@ -1,0 +1,418 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+% ---------- macros locales à la fiche ----------
+\newenvironment{quest}{\par\small\textbf{Questions.}~%
+  \begin{enumerate*}[label=\textbf{\alph*)},itemjoin={\ \ }]}{\end{enumerate*}\par}
+\newcommand{\rp}{\ \textbf{R.}~}
+\newcommand{\src}[1]{{\footnotesize[#1]}}          % section du notebook d'où vient un chiffre
+\newcommand{\code}[1]{\texttt{#1}}
+\begin{document}
+\fiche{LAB12}{Labs 1 et 2 : recherche dans un labyrinthe}{The Blind Catacombs: uninformed and informed search}
+
+{\small\itshape Sources : notebook rendu des Labs 1--2 (travail de groupe, non recopié ici) ; Lecture 2, slides 17--19, 34--36,
+44--70, 75--98, 102--115 ; Lecture 3, slides 9, 12--19, 24--27, 30, 39--45, 50, 54, 57. Fiches de cours : C2 et C3.
+Tous les chiffres sont des sorties du notebook ; la section d'origine est entre crochets (Q2, E1, \dots).}
+
+\smallskip
+\textbf{Le décor.} Une grille, une entrée S, une sortie E, quatre mouvements N, E, S, W (toujours essayés dans cet ordre).
+Le coût d'un mouvement est le coût d'entrée de la case d'arrivée : \en{stone} 1, \en{gravel} 2, \en{mire} (boue) 5.
+Deux compteurs reviennent partout : \textbf{expansions} = nombre d'appels à \textsc{Actions} (le travail) et
+\textbf{peak} = plus grand nombre d'entrées dans la \en{frontier} (la mémoire ; la table \code{reached} n'est pas comptée).
+Cartes : Lantern Room (sortie à 8 coups), Flooded Gallery et Lodestone (couloirs), The Mire (boue sur le chemin direct),
+Star Road et Twin Doors (ouvertes), Workshop (coût minimal 2), Sealed Cell (sortie inatteignable).
+
+\medskip
+\noindent
+\begin{minipage}[c]{0.30\linewidth}\centering
+\begin{tikzpicture}[>=Stealth,x=0.98cm,y=0.92cm,
+  st/.style={circle,draw,inner sep=1pt,minimum size=14pt,font=\footnotesize},
+  every node/.style={font=\scriptsize}]
+  \node[st] (S) at (2,3) {S};
+  \node[st] (A) at (0.9,2) {A}; \node[st] (B) at (2,2) {B}; \node[st] (C) at (3.1,2) {C};
+  \node[st] (D) at (0,1) {D}; \node[st] (E) at (1.1,1) {E}; \node[st,double] (G) at (2.1,1) {G};
+  \node[st] (F) at (3.1,1) {F}; \node[st] (H) at (0,0) {H};
+  \draw[->] (S) -- node[above left=-2pt]{5} (A);
+  \draw[->] (S) -- node[right=-1pt]{2} (B);
+  \draw[->] (S) -- node[above right=-2pt]{4} (C);
+  \draw[->] (A) -- node[above left=-2pt]{9} (D);
+  \draw[->] (A) -- node[right=-1pt]{4} (E);
+  \draw[->] (B) -- node[right=-1pt]{6} (G);
+  \draw[->] (C) -- node[right=-1pt]{2} (F);
+  \draw[->] (D) -- node[right=-1pt]{7} (H);
+  \draw[->] (E) -- node[above=-1pt]{6} (G);
+  \draw[->] (F) -- node[above=-1pt]{1} (G);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.68\linewidth}\small
+\textbf{Graphe d'exemple du lab = celui du cours} (Lecture 2, slides 44--109). Départ S, but G,
+enfants dans l'ordre alphabétique. Traces obtenues par nos implémentations \src{I1, 3.5, 4.2},
+identiques à celles des slides 54, 67, 95 et 109 :
+
+\smallskip
+\begin{tabular}{@{}llll@{}}
+\toprule
+ & Ordre des tests du but & Solution & Coût\\
+\midrule
+DFS & S, A, D, H, E, G & S--A--E--G & 15\\
+BFS & S, A, B, C, D, E, G & S--B--G & 8\\
+IDS & S $\mid$ S, A, B, C $\mid$ S, A, D, E, B, G & S--B--G & 8\\
+UCS & S, B, C, A, F, G & S--C--F--G & \textbf{7}\\
+\bottomrule
+\end{tabular}
+\end{minipage}
+
+% ====================================================================
+\begin{exo}[Formuler le problème : six éléments, \code{Problem}, \code{Node}]
+\outils fiche C2, formulation d'un \en{search problem} ; \en{state space graph} et \en{search tree}.
+
+\meth Les six éléments, pour le labyrinthe :
+
+{\small
+\begin{tabular}{@{}ll@{\quad}ll@{}}
+\en{State space} & cases traversables $(x,y)$ & \en{Actions} & N, E, S, W vers une case traversable\\
+\en{Initial state} & position de l'entrée S & \en{Transition model} & \textsc{Result}$((x,y),a)=(x+dx,\,y+dy)$\\
+\en{Goal test} & la position est la sortie E & \en{Action cost} & coût d'entrée de la case d'arrivée\\
+\end{tabular}}
+
+La classe \code{Problem} est l'interface commune (\code{actions}, \code{result}, \code{goal\_test}, \code{action\_cost}
+pour un mouvement, \code{path\_cost} pour le cumul : entrer dans la boue après un cumul de 7 donne 12). Le même code
+tourne donc sur le labyrinthe et sur le graphe. Un \code{Node} = un état + la façon d'y arriver (\code{parent},
+\code{action}, \code{path\_cost} $=g$, \code{depth}) ; \code{solution()} remonte les parents.
+Pièges : confondre état et nœud ; confondre \code{[]} (le départ est déjà le but) et \code{None} (échec).
+
+\retenir L'état ne contient que la position, car le labyrinthe et la sortie ne changent pas pendant la recherche.
+Deux nœuds, même état \src{Q1} : dans la Lantern Room, la case $(3,1)$ est atteinte par [E, E] (\code{depth} 2, $g=2$)
+ou par [S, S, E, E, N, N] (\code{depth} 6, $g=6$). \en{Optimal} veut dire coût minimal, pas nombre de coups minimal :
+sur The Mire la route la plus courte fait 20 coups et coûte 96, la moins chère fait 28 coups et coûte 28 \src{4.1}.
+
+\begin{quest}
+\item Combien d'états au plus sur une grille $M\times N$ ? Et si l'agent doit d'abord ramasser une clé ?
+  \rp $M N$, puis $2MN$ : l'état devient $(x,y,\text{hasKey})$. Annale 2025, Q5 : $M\cdot N\cdot 2\cdot 2$ avec clé et porte.
+\item Vrai ou faux : dans le \en{search tree}, chaque état apparaît au plus une fois.
+  \rp \faux. C'est vrai du \en{state space graph}. L'arbre contient un nœud par chemin.
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\begin{exo}[DFS et BFS]
+\outils fiche C2, \en{depth-first search}, \en{breadth-first search}, \en{graph search} (états répétés).
+
+\meth Même squelette pour les deux. Une \en{frontier}, un ensemble \code{reached} (états déjà dans la frontier ou déjà
+développés) rempli \textbf{à l'insertion}, test du but quand le nœud \textbf{sort} de la frontier.
+DFS : \code{Stack} (LIFO), enfants empilés en ordre inversé pour que la première action sorte en premier.
+BFS : \code{Queue} (FIFO), enfants dans l'ordre naturel. C'est la seule différence de code.
+Pièges : marquer \code{reached} à la sortie laisse plusieurs copies d'un état en attente ; oublier l'inversion dans DFS
+fait essayer la dernière action d'abord.
+
+\retenir Flooded Gallery \src{Q2} : DFS 44 coups, 72 expansions, peak 20 ; BFS 32 coups, 117 expansions, peak 8.
+\textbf{Garanti} : BFS rend le moins de coups (il sort les nœuds par profondeur croissante) ; les deux sont complets ici
+(carte finie + \code{reached}).
+\textbf{Seulement observé} : DFS développe moins et BFS a le plus petit peak sur cette carte en couloirs. Sur Star Road,
+le peak de DFS est 342 contre 24 pour BFS \src{E1}. Et le « $\bigO(bm)$ en mémoire » de DFS ne vaut pas ici :
+\code{reached} peut contenir tous les états.
+
+\begin{quest}
+\item Sur le graphe d'exemple, pourquoi ni DFS (coût 15) ni BFS (coût 8) ne trouvent la route de coût 7 ?
+  \rp Aucun ne regarde les coûts : DFS rend la première branche qui atteint G, BFS la moins profonde.
+\item Pourquoi ce DFS est-il complet ici alors que DFS ne l'est pas en général ?
+  \rp Espace fini + \code{reached} : chaque état est inséré au plus une fois. Sans \code{reached} (\en{tree search})
+  il peut boucler sur un cycle ; dans un espace infini, suivre une branche sans fin.
+\end{quest}
+\end{exo}
+
+% À VÉRIFIER : Lecture 2, slides 56 et 69 (pseudo-code DFS/BFS) : GOAL-TEST sur l'enfant à la génération, alors que les
+% traces des slides 54 et 67, le pseudo-code slide 110 et la Lecture 3 slide 26 testent le but à la sortie de la frontier.
+% Slide 67 : G figure deux fois dans la « node list » de BFS (pas de dédoublonnage sur la frontier dans la trace).
+\begin{alerte}
+\small Le pseudo-code des slides 56 (DFS) et 69 (BFS) de la Lecture 2 teste le but quand l'enfant est \emph{généré}.
+Les traces des slides 54 et 67, le pseudo-code \textsc{Best-First-Search} (slide 110), la Lecture 3 (slide 26) et le lab
+le testent quand le nœud \emph{sort} de la frontier. Pour DFS et BFS sur le graphe d'exemple, la solution est la même dans
+les deux cas ; pour UCS et A*, tester à la génération est faux (partie 4). À l'examen : test à la sortie, comme les traces
+du cours et l'annale 2025 (Q14).
+\end{alerte}
+
+% ====================================================================
+\begin{exo}[DLS et IDS : \en{cutoff}, \en{failure}, états répétés]
+\outils fiche C2, \en{depth-limited search}, \en{iterative deepening search} (pseudo-code slide 98).
+
+\meth DLS récursif = DFS avec une profondeur maximale $\ell$. (1) Le but est testé d'abord, puis un nœud à la profondeur
+$\ell$ n'est pas développé. (2) Pas de \code{reached} global : on rejette un enfant seulement si son état est déjà sur le
+\emph{chemin courant} (cycle). (3) Trois retours possibles : une solution ; \code{CUTOFF} (une branche au moins a été coupée
+par la limite : on ne sait pas) ; \code{None} = \en{failure} (aucune branche coupée : preuve qu'il n'y a pas de route).
+IDS appelle DLS avec $\ell=0,1,2,\dots$ et s'arrête au premier résultat différent de \code{CUTOFF}.
+Piège : avec un \code{reached} global, un état atteint d'abord par un chemin long, près de la limite, serait interdit
+ensuite par un chemin plus court, d'où un \code{CUTOFF} ou un \code{None} à tort (test Twin Doors).
+
+\retenir Lantern Room, sortie à 8 coups \src{3.4} : $\ell=0,2,4,6$ donnent \code{cutoff} après 0, 3, 7, 16 expansions ;
+$\ell=8$ résout en 8 expansions. Sealed Cell \src{3.5} : DLS($\ell=0$) rend \code{CUTOFF}, DLS($\ell=3$) rend \code{None}.
+IDS rend le même nombre de coups que BFS, mais pas pour le même prix :
+
+{\small\centering
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Carte \src{3.4, 3.5} & coups & BFS expansions & IDS expansions & BFS peak & IDS peak\\
+\midrule
+Lantern Room & 8 & 15 & 77 & 3 & 9\\
+Twin Doors (salle ouverte) & 12 & 241 & 179\,352 & 31 & 13\\
+Flooded Gallery & 32 & 117 & 962\,220 & 8 & 33\\
+\bottomrule
+\end{tabular}\par}
+
+« Le travail répété d'IDS coûte peu » (cours) vaut pour un \emph{arbre}, où le dernier niveau domine. Une grille est
+pleine de cycles : sans \code{reached}, chaque passe parcourt tous les chemins simples de longueur $\le\ell$ (nombre
+exponentiel) pour un nombre de cases polynomial. Mémoire : IDS ne garde que la branche courante ($\ell+1$ nœuds). Cela
+bat BFS quand sa frontier est large (Twin Doors), pas dans un couloir (Flooded Gallery).
+
+\begin{quest}
+\item Vrai ou faux : si DLS rend \en{cutoff}, il n'y a pas de solution.
+  \rp \faux. Il n'y en a pas à profondeur $\le\ell$ ; au-delà on ne sait pas. Seul \en{failure} prouve l'absence de route.
+\item IDS rend-il la route la moins chère sur The Mire ?
+  \rp Non. Comme BFS il minimise le nombre de coups ; il est optimal en coût seulement si les coûts sont identiques.
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\begin{exo}[UCS et les modèles de coût]
+\outils fiche C2, \en{uniform-cost search} ; pseudo-code \textsc{Best-First-Search} avec table \code{reached} (slide 110).
+
+\meth \code{PriorityQueue} triée par $g$ (égalités : FIFO). \code{reached} devient un dictionnaire état $\to$ meilleur nœud
+connu. La file ne sait pas supprimer : quand on trouve mieux, l'ancienne entrée reste dedans et sera sautée à sa sortie
+(entrée périmée, \en{stale entry}). Le cœur de l'algorithme, commun à UCS et A* :
+
+\noindent\begin{minipage}{\linewidth}
+\begin{pseudocode}
+node ← POP(frontier)                      # plus petit g (A* : plus petit f = g + h)
+if node is not reached[node.STATE]: skip  # entrée périmée
+if IS-GOAL(node.STATE): return node       # test du but au retrait, pas à la génération
+for each child (state s): if s new or child.g < reached[s].g: reached[s] ← child; PUSH
+\end{pseudocode}
+\end{minipage}
+
+Piège : tester le but à la génération. Sur le graphe d'exemple, G est généré d'abord depuis B avec $g=8$, avant la route
+par F ($g=7$). Au retrait, tout ce qui reste dans la file coûte au moins autant et les coûts sont positifs.
+
+\retenir Ce que les modèles de coût ont montré \src{4.1} (coups / coût / expansions) :
+
+{\small\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+Carte et coûts & BFS & UCS\\
+\midrule
+The Mire, terrain 1/2/5 & 20 / 96 / 56 & 28 / \textbf{28} / 47\\
+Flooded Gallery, coûts unitaires & 32 / 32 / 117 & 32 / 32 / 117 (même ordre que BFS)\\
+Flooded Gallery, coûts aléatoires de 1 à 9 & 32 / 153 / 117 & 32 / \textbf{140} / 116\\
+\bottomrule
+\end{tabular}\par}
+
+Coûts identiques : $g$ = profondeur, donc UCS = BFS. Coûts variés : BFS garde le moins de coups, UCS le moins cher.
+
+\begin{quest}
+\item Sur le graphe d'exemple, l'entrée (G, 8) reste dans la file. Est-ce dangereux ? \rp Non : (G, 7) sort avant ;
+  et si (G, 8) sortait, ce ne serait plus le nœud rangé dans \code{reached}, on la sauterait.
+\item Pourquoi des coûts $\ge\varepsilon>0$ ? \rp Prolonger un chemin ne peut alors jamais le rendre moins cher :
+  le premier but retiré est optimal (et UCS est complet).
+\item UCS développe-t-il toujours moins d'états que BFS ? \rp Non (annale 2025, Q9) : 47 contre 56 sur The Mire, mais
+  117 contre 117 à coûts unitaires.
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\begin{exo}[Heuristiques : Euclidean, Manhattan, scaled Manhattan]
+\outils fiche C3, heuristique $h(n)\ge0$, $h(\text{but})=0$ ; \en{admissible} ($h\le\hstar$) ; \en{consistent}
+($h(n)\le c(n,n')+h(n')$) ; \en{dominance}.
+
+\meth Euclidean $\sqrt{dx^2+dy^2}$, Manhattan $|dx|+|dy|$, scaled Manhattan $c_{\min}\times$ Manhattan où $c_{\min}$ est
+le plus petit coût d'entrée de la carte (2 sur Workshop). Il faut au moins Manhattan coups et chacun coûte au moins
+$c_{\min}$ : en 4 directions, $0\le\text{Euclidean}\le\text{Manhattan}\le c_{\min}\cdot\text{Manhattan}\le\hstar$ dès que
+$c_{\min}\ge1$.
+
+{\small\centering
+\begin{tabular}{@{}llll@{}}
+\toprule
+Mouvements et coûts & Euclidean & Manhattan & $c_{\min}\times$ Manhattan\\
+\midrule
+4 directions, coûts $\ge1$ (le lab) & admissible & admissible & admissible, domine les deux autres\\
+4 directions, un coût $<1$ & peut surestimer & peut surestimer & admissible\\
+\emph{8 directions, diagonale à 1 (hors lab)} & non ($\sqrt2>1$) & non ($2>1$) & non\\
+\bottomrule
+\end{tabular}\par}
+
+Dans le lab, les trois sont aussi \en{consistent} : un mouvement change Manhattan de 1, Euclidean d'au plus 1, et coûte
+au moins 1. Avec des diagonales à coût 1 il faudrait $\max(|dx|,|dy|)$ (hors cours).
+
+\retenir \code{check\_heuristic} teste $h(n)\le c(n,n')+h(n')$ sur chaque arête : aucune violation sur Workshop pour $h=0$,
+Euclidean, Manhattan et $2\times$ Manhattan \src{I4} ; 49 arêtes en défaut pour $4\times$ Manhattan sur The Mire \src{E3}
+(à une case de pierre de la sortie, $h=4>1$).
+
+\begin{quest}
+\item Une heuristique plus grande est-elle toujours meilleure ? \rp Seulement tant qu'elle reste admissible (\en{dominance}).
+  $2\times$ Manhattan sur Workshop : oui. $4\times$ Manhattan sur The Mire : non, l'optimalité est perdue.
+\item Vrai ou faux : admissible implique \en{consistent}. \rp \faux, c'est l'inverse (annale 2025, Q6). Contre-exemple en partie 7.
+\item $h=0$ est-elle admissible ? \en{Consistent} ? \rp Oui aux deux ; A* devient alors UCS.
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\begin{exo}[Greedy best-first search]
+\outils fiche C3, \en{greedy search} : $f(n)=h(n)$.
+
+\meth File de priorité triée par $h$ seul ; le coût déjà payé $g$ est ignoré. \code{reached} est un simple ensemble, comme
+dans BFS : $h$ ne dépend que de l'état, un second chemin vers un état aurait la même priorité. Test du but au retrait.
+
+\retenir Lodestone \src{Q6} : BFS et UCS 34 coups, 105 expansions, peak 6 ; Greedy \textbf{72 coups}, 74 expansions, peak 22.
+Entrée et sortie sont sur la même rangée, coupée par un peigne de murs : la bonne route s'éloigne d'abord de la sortie,
+Greedy suit la rangée parce que $h$ y décroît. Sur Star Road il est optimal (coût 42) en 51 expansions \src{E1} : une
+observation, pas une garantie. Sur Workshop il rend 77 (optimal : 68) avec toutes les heuristiques, et le même résultat
+exact avec Manhattan et $2\times$ Manhattan \src{E2} : multiplier $h$ par une constante positive ne change pas l'ordre de
+la file. Admissible ou \en{consistent} ne garantit rien pour Greedy. Il est complet ici grâce à \code{reached}.
+
+\begin{quest}
+\item Deux nœuds en attente, $(g,h)=(12,2)$ et $(4,5)$. Lequel choisit Greedy ? Et A* ?
+  \rp Greedy : $(12,2)$ car $2<5$. A* : $(4,5)$ car $f=9<14$.
+\item Que fait Greedy avec $h=0$ dans le lab ? \rp Tout est à égalité et les égalités sont FIFO : il se comporte comme BFS
+  (409 expansions, coût 77 sur Workshop).
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\begin{exo}[A* : $f=g+h$, réouverture, heuristique gonflée]
+\outils fiche C3, A*, arrêt quand le but est retiré de la file, optimalité (\en{tree search} : $h$ admissible ;
+\en{graph search} avec \en{closed set} : $h$ \en{consistent}).
+
+\meth C'est UCS avec la priorité $f=g+h$, seule différence de code : même table \code{reached} (meilleur $g$ par état), même
+règle « strictement moins cher », mêmes entrées périmées. \textbf{Réouverture} : si un chemin strictement moins cher arrive
+sur un état déjà développé, on le réinsère. Pas de \en{closed set} définitif, comme l'algorithme OPEN/CLOSED de la
+Lecture 3 (slide 54) qui remet le nœud sur OPEN : $h$ admissible suffit alors pour l'optimalité.
+Table du sujet, A $(g,h)=(2,9)$, B $(8,1)$, C $(4,3)$ : UCS prend A, Greedy prend B, A* prend C ($f=11,\,9,\,7$).
+
+\retenir Star Road, Manhattan \src{Q7} : UCS 735 expansions, peak 26 ; A* \textbf{229} expansions, peak \textbf{83} ; même
+coût 42. A* avec $h=0$ : 735 expansions, peak 26, exactement UCS. Le gain vient de l'heuristique et se paie en mémoire.
+
+\emph{Réouverture} \src{7.3}. Graphe 1 : S$\to$A 3, S$\to$B 1, B$\to$A 1, A$\to$G 2 ; $h(S)=0$, $h(A)=0$, $h(B)=3$,
+$h(G)=0$. $h$ est admissible ($\hstar=4,2,3,0$) mais pas \en{consistent} sur B$\to$A ($3>1+0$). Ordre de développement :
+S, A, B, \textbf{A} ; route S--B--A--G, coût 4. Graphe 2 = « A* graph search gone wrong » du cours (Lecture 3, slides 39--40) :
+avec un \en{closed set} on rend S--B--C--G, coût 6 ; avec réouverture l'ordre est S, B, C, A, \textbf{C} et le coût 5.
+
+\emph{Heuristique gonflée} \src{E3}, The Mire : A* rend 28 en 34 expansions avec Manhattan, \textbf{43} (24 coups) en
+33 expansions avec $4\times$ Manhattan. L'heuristique surestime : le but sort de la file par le couloir de gravier avant que
+le détour en pierre soit exploré. Une expansion gagnée, l'optimalité perdue.
+\emph{Hors cours :} $f=g+w\,h$, $h$ admissible, $w>1$, s'appelle \en{weighted A*} ; coût rendu $\le w\,\Cstar$ (ici $43\le4\times28$).
+
+\begin{quest}
+\item Quand un état doit-il être rouvert ? \rp Quand $h$ est admissible mais pas \en{consistent}. Avec $h$ \en{consistent},
+  la première fois qu'un état est développé il a déjà son meilleur $g$ (slide 41).
+\item Vrai ou faux : UCS ne développe jamais plus de nœuds que A*. \rp \faux\ (annale 2025, Q7) : 735 contre 229.
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\begin{exo}[Comparaisons E1, E2, E3 : ce que les chiffres ont montré]
+\outils fiches C2 et C3, tableaux comparatifs des algorithmes ; \en{dominance}.
+
+\meth Même carte et mêmes coûts pour toutes les méthodes ; 7 répétitions chronométrées (médiane, quartiles).
+
+{\small\centering\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llllll@{}}
+\toprule
+\textbf{E1} coût / exp. / peak & DFS & BFS & UCS & Greedy & A* (Manhattan)\\
+\midrule
+Flooded Gallery & 44 / 72 / 20 & \textbf{32} / 117 / 8 & \textbf{32} / 117 / 8 & \textbf{32} / 37 / 18 & \textbf{32} / 75 / 9\\
+The Mire & 96 / 20 / 2 & 96 / 56 / 3 & \textbf{28} / 47 / 4 & 96 / 20 / 2 & \textbf{28} / 34 / 4\\
+Lodestone & \textbf{34} / 34 / 21 & \textbf{34} / 105 / 6 & \textbf{34} / 105 / 6 & 72 / 74 / 22 & \textbf{34} / 105 / 8\\
+Star Road & 58 / 711 / 342 & 46 / 738 / 24 & \textbf{42} / 735 / 26 & \textbf{42} / 51 / 75 & \textbf{42} / 229 / 83\\
+\midrule
+\textbf{E2} Workshop, optimal 68 & $h=0$ & Euclidean & Manhattan & $2\times$ Manhattan & \\
+\midrule
+A* & 68 / 402 / 20 & 68 / 360 / 30 & 68 / 345 / 37 & 68 / \textbf{137} / 50 & \\
+Greedy & 77 / 409 / 18 & 77 / 37 / 59 & 77 / 49 / 54 & 77 / 49 / 54 & \\
+\bottomrule
+\end{tabular}\par}
+
+\retenir \textbf{Qualité} : seuls UCS et A* rendent toujours le coût minimal ; BFS rend le moins de coups, pas le moins
+cher dès que le terrain varie (96 contre 28, 46 contre 42) ; DFS et Greedy sont tantôt optimaux, tantôt très loin.
+\textbf{Travail} : A* ne développe jamais plus que UCS ici ($-28\,\%$ sur The Mire, $-36\,\%$ sur Flooded Gallery,
+$-69\,\%$ sur Star Road), mais rien de gagné sur Lodestone où la bonne route s'éloigne de la sortie.
+\textbf{\en{Dominance}} (E2) : plus l'heuristique admissible est grande, moins A* développe (402, 360, 345, 137) et plus
+le peak monte (20, 30, 37, 50). \textbf{Mémoire} : trier par $h$ ou $f$ grossit la frontier sur une carte ouverte.
+\textbf{Temps} : il suit les expansions (Star Road, médianes : UCS 7,35 ms, A* 2,43 ms, Greedy 0,55 ms) mais il est bruité ;
+sous la milliseconde, un écart de 10 à 20\,\% ne prouve rien. On conclut sur les expansions et les peaks.
+
+\begin{quest}
+\item Sur quelle carte A* ne gagne-t-il rien sur UCS, et pourquoi ? \rp Lodestone (105 et 105) : presque toutes les cases
+  ont $f\le\Cstar$.
+\item Vrai ou faux : A* avec une heuristique admissible utilise moins de mémoire que UCS. \rp \faux\ : moins d'expansions,
+  mais un peak plus grand (83 contre 26).
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\begin{exo}[Extensions du groupe : UCS bidirectionnel et IDA* (hors cours)]
+\outils \textbf{hors cours, fait en extension.} Le cours cite seulement \en{bidirectional search} (Lecture 2, slide 113)
+et IDA* (Lecture 3, slide 57), sans les détailler.
+
+\meth \emph{UCS bidirectionnel} : deux UCS, un depuis l'entrée, un depuis la sortie ; on développe le côté dont le meilleur
+$g$ en attente est le plus petit. $\mu$ = coût de la meilleure route complète trouvée là où les deux se touchent ; arrêt
+quand $g_{\min}^{F}+g_{\min}^{B}\ge\mu$ (s'arrêter à la première rencontre n'est pas optimal). Il faut un seul but connu,
+des actions réversibles, des coûts positifs.
+\emph{IDA*} : l'idée d'IDS appliquée à $f$. Chaque passe est un DFS qui coupe les nœuds avec $f>$ borne ; la plus petite
+valeur coupée devient la borne suivante (première borne : $h(\text{départ})$). Mémoire : le chemin courant.
+
+\retenir Bidirectionnel \src{4.4} : toujours le coût de UCS, de 5 à 49\,\% d'expansions en moins (Workshop 402 $\to$ 383,
+Twin Doors 241 $\to$ 122), mais un peak jusqu'à 2 fois plus grand (Star Road 26 $\to$ 49). Gain fort en salle ouverte,
+faible en couloir. IDA* \src{10} : toujours optimal, peak borné par la longueur de la route (43 contre 83 sur Star Road),
+mais sans table \code{reached} il refait le travail, comme IDS : 3\,845 expansions contre 75 sur Flooded Gallery,
+509\,152 contre 137 sur Workshop.
+
+\begin{quest}
+\item Pourquoi le bidirectionnel peut-il gagner ? \rp Deux recherches de rayon $d/2$ au lieu d'une de rayon $d$ :
+  $\bigO(b^{d/2})$ contre $\bigO(b^d)$.
+\item Qu'échange IDA* par rapport à A* ? \rp Du temps contre de la mémoire : mauvais marché sur une grille.
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\medskip
+\noindent{\large\bfseries Tableau final}\quad{\footnotesize (PQ = file de priorité ; exp. = expansions)}\par\smallskip
+{\footnotesize
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{4.9cm}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Algorithme & \en{Frontier} et états répétés & Optimal ? & Ce qu'on a observé\\
+\midrule
+DFS & pile LIFO + ensemble \code{reached} & non & 44 coups au lieu de 32 ; peak 342\\
+BFS & file FIFO + ensemble \code{reached} & en nombre de coups seulement & The Mire : 20 coups mais coût 96\\
+DLS & chemin courant, test de cycle & non ; \en{cutoff} si $\ell$ trop petit & Lantern Room : \en{cutoff} pour $\ell<8$\\
+IDS & DLS avec $\ell=0,1,2,\dots$ & comme BFS & 962\,220 exp. contre 117 pour BFS\\
+UCS & PQ sur $g$ + table \code{reached} & oui (coûts $\ge\varepsilon>0$) & The Mire : coût 28 au lieu de 96\\
+Greedy & PQ sur $h$ + ensemble \code{reached} & non & Lodestone : 72 au lieu de 34\\
+A* & PQ sur $g+h$ + table, réouverture & oui si $h$ admissible & 229 exp. contre 735 ; peak 83 / 26\\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Extensions hors cours}}\\
+Bidir. UCS & deux PQ, une par sens & oui & 5 à 49\,\% d'exp. en moins ; peak $\times2$\\
+IDA* & chemin courant, borne sur $f$ & oui si $h$ admissible & 509\,152 exp. contre 137 (Workshop)\\
+\bottomrule
+\end{tabularx}}
+
+\begin{examen}
+\small Questions probables tirées du lab (réponse justifiée en une ligne).
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=1.6em,itemsep=0pt]
+\item \emph{Vrai / Faux.} BFS rend toujours la solution de coût minimal.
+  \rep \faux : seulement si les coûts sont identiques (The Mire : 20 coups mais coût 96 ; UCS : 28).
+\item \emph{QCM.} DLS avec $\ell=5$ rend \en{cutoff} : (A) pas de solution ; (B) pas de solution à profondeur $\le5$,
+  inconnu au-delà ; (C) mémoire pleine. \rep B. Seul \en{failure} prouve qu'il n'y a pas de solution.
+\item \emph{QCM.} UCS teste le but : (A) à la génération du nœud ; (B) à sa sortie de la frontier ; (C) peu importe.
+  \rep B. Sur le graphe d'exemple, G est généré avec $g=8$ avant que la route de coût 7 soit connue.
+\item \emph{Vrai / Faux.} A* avec $h=0$ développe les mêmes nœuds que UCS. \rep \vrai : $f=g$ (735 chacun).
+\item \emph{QCM.} 4 mouvements, coûts $\ge1$. Manhattan est : (A) admissible et \en{consistent} ; (B) admissible seulement ;
+  (C) ni l'un ni l'autre. \rep A : un mouvement change $h$ de 1 et coûte au moins 1.
+\item \emph{QCM.} En attente : A (2, 9), B (8, 1), C (4, 3) en $(g,h)$. \rep UCS sort A, Greedy B, A* C ($f=7$).
+\item \emph{QCM.} On multiplie $h$ par 4. \rep Greedy : rien ne change (même ordre). A* : $h$ n'est plus admissible,
+  l'optimalité peut être perdue (43 au lieu de 28).
+\item \emph{Vrai / Faux.} IDS coûte toujours à peu près autant d'expansions que BFS. \rep \faux\ sur un graphe à cycles sans
+  table des états vus (962\,220 contre 117). Le $\bigO(b^d)$ du cours suppose un arbre.
+\item \emph{Vrai / Faux.} Avec $h$ admissible mais pas \en{consistent}, A* avec \en{closed set} peut être sous-optimal.
+  \rep \vrai : coût 6 au lieu de 5 sur le graphe du cours. Il faut $h$ \en{consistent}, ou rouvrir les états.
+\item \emph{Vrai / Faux.} DFS a toujours la plus petite frontier. \rep \faux : peak 342 sur Star Road, BFS 24.
+\end{enumerate}
+\end{examen}
+
+\end{document}

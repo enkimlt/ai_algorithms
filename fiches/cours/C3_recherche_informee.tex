@@ -1,0 +1,638 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+% ---------- Styles TikZ locaux à la fiche ----------
+\tikzset{etat/.style={circle,draw,minimum size=6.5mm,inner sep=0.5pt,font=\small},
+  but/.style={etat,double},
+  ville/.style={circle,draw,fill=black!12,minimum size=2.2mm,inner sep=0pt},
+  hv/.style={font=\scriptsize,text=red!65!black,inner sep=1pt},
+  cout/.style={font=\scriptsize,inner sep=1.5pt},
+  arc/.style={-{Stealth[length=2mm]},semithick}}
+\newcommand{\hc}[1]{\textcolor{red!65!black}{#1}}
+\begin{document}
+\fiche{C3}{Recherche informée}{Informed search: heuristics, greedy best-first search, A*}
+
+\textit{Sources : Lecture 3, slides 1--59 ; propriétés de UCS : Lecture 2, slide 111 ; annale 2025, Q6, Q7, Q10, Q11,
+Q13, Q14, Q15. Tous les déroulés et exemples chiffrés ont été refaits par script.}
+
+% =====================================================================
+\section*{1. Recherche informée : $g$, $h$, $f$}
+
+Une recherche non informée (\en{uninformed search} : BFS, DFS, IDS, UCS) ne connaît que le coût déjà payé $g(n)$ :
+UCS explore dans toutes les directions. Une recherche informée (\en{informed search}) utilise une connaissance du
+problème : certains états \emph{semblent} plus proches du but. On classe les nœuds avec une \en{evaluation function}
+et on \en{expand} le plus prometteur. C'est souvent beaucoup plus rapide, mais \textbf{sans garantie} (slides 3, 4, 7).
+
+\begin{definition}[$g$, $h$, $f$ ; slide 5]\label{def:gf}
+Pour un nœud $n$ :
+\begin{itemize}
+  \item $g(n)$ : coût \textbf{réel} du chemin de l'état initial à $n$ (\en{backward cost}) ;
+  \item $h(n)$ : coût \textbf{estimé} d'un chemin de $n$ au but (\en{forward cost}, la « seconde moitié » du coût) ;
+  \item $f(n) = g(n) + h(n)$ : \en{evaluation function}, coût estimé d'une solution \textbf{passant par $n$}.
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Heuristic function ; slides 7, 9, 23]\label{def:h}
+Une \en{heuristic function} $h(n)$ estime le coût du chemin le moins cher de $n$ à un état but, avec :
+\[ h(n)\ge 0 \ \text{pour tout nœud } n,\qquad h(n)=0 \ \text{si $n$ est un but},\qquad
+   h(n)=\infty \ \text{si $n$ est un \en{dead end}}\]
+(\en{dead end} : état depuis lequel aucun but n'est atteignable).
+Exemples : \en{Manhattan distance}, \en{Euclidean distance} pour le \en{path finding}. Deux points à retenir :
+\begin{itemize}
+  \item $h$ est une \textbf{propriété de l'état}, pas de l'action qui y a mené : deux chemins vers le même état
+        ont le même $h$ (et en général des $g$ différents) ;
+  \item $h$ doit coûter moins cher à calculer que le vrai coût : $h(n)\approx c(n,\text{goal})$, pas une égalité.
+\end{itemize}
+\end{definition}
+
+\begin{remarque}[Vocabulaire et motivation]
+La slide 9 dit « \en{heuristic (or evaluation) function} $h$ », la slide 5 réserve \en{evaluation function} à $f$ :
+les deux coïncident pour le greedy ($f=h$). Intérêt (slide 8) : l'espace de recherche est exponentiel
+(8-puzzle : 181\,440 états ; 15-puzzle : $1{,}3$ \en{trillion} ; 24-puzzle : $10^{25}$).
+\end{remarque}
+
+% =====================================================================
+\section*{2. Greedy best-first search}
+
+\begin{definition}[Greedy best-first search ; slides 12--13]\label{def:greedy}
+On prend $f(n)=h(n)$ : on \en{expand} toujours le nœud qui \emph{semble} le plus proche d'un but (plus petit $h$),
+sans regarder $g$. La \en{frontier} est une \en{priority queue} de priorité $h(n)$ : on y pousse les états avec
+leur $h$, on en sort celui de plus petit $h$. C'est un cas particulier de \en{best-first search} (famille des
+recherches qui sortent le nœud de meilleur $f$).
+\end{definition}
+
+\begin{algorithme}[Best-first search avec OPEN et CLOSED ; slides 14 et 54]\label{algo:bf}
+OPEN = \en{priority queue} des nœuds générés non expandés ; CLOSED = liste des nœuds expandés.
+\begin{pseudocode}
+function BEST-FIRST-SEARCH(S, f) returns un chemin, ou échec
+  OPEN ← {S} ; CLOSED ← {}
+  loop
+    if OPEN est vide then return échec                     (aucune solution n'existe)
+    n ← noeud de OPEN de f minimal (ex aequo : choix arbitraire) ; le déplacer dans CLOSED
+    if n est un but then return le chemin (on remonte les pointeurs de n à S)
+    for each successeur $n'$ de n do                         (expansion de n)
+      calculer $f(n')$       [A* : $g(n') = g(n) + c(n,n')$ puis $f(n') = g(n') + h(n')$]
+      if $n'$ n'est ni dans OPEN ni dans CLOSED then
+        l'ajouter à OPEN avec sa valeur et un pointeur vers n
+      else if la nouvelle valeur est plus petite que l'ancienne then
+        garder la nouvelle valeur, rediriger le pointeur de $n'$ vers n
+        if $n'$ était dans CLOSED then le remettre dans OPEN
+      else jeter le nouveau noeud
+\end{pseudocode}
+\en{Greedy} : $f=h$ (slide 14). A* : $f=g+h$, on compare les $g(n')$ (slide 54). Le test du but se fait
+\textbf{à la sortie} de OPEN (étape « \en{remove} » avant le test), jamais à l'insertion.
+\end{algorithme}
+
+\begin{exemple}[Roumanie, de Arad à Bucharest ; slides 10, 15--18]\label{ex:roumanie}
+$h(n)$ = \en{straight-line distance} (distance à vol d'oiseau) jusqu'à Bucharest, en rouge sur la carte.
+
+\par\smallskip\noindent
+\begin{minipage}[c]{0.57\linewidth}
+\begin{tikzpicture}[x=0.98cm,y=0.95cm]
+  \coordinate (Ar) at (0,2.0); \coordinate (Ze) at (0.45,3.15); \coordinate (Or) at (1.7,3.7);
+  \coordinate (Ti) at (0.15,0.5); \coordinate (Si) at (3.0,1.65); \coordinate (Fa) at (5.3,1.95);
+  \coordinate (Ri) at (3.5,0.55); \coordinate (Pi) at (5.5,-0.1); \coordinate (Cr) at (3.6,-0.95);
+  \coordinate (Bu) at (7.7,-0.45);
+  % chemin optimal (bleu) et chemin greedy (rouge)
+  \draw[line width=3.2pt,blue!35] (Ar)--(Si)--(Ri)--(Pi)--(Bu);
+  \draw[line width=3.2pt,red!35] (Si)--(Fa)--(Bu);
+  \draw (Ar)--node[cout,left]{75}(Ze) (Ze)--node[cout,above left]{71}(Or) (Or)--node[cout,right]{151}(Si)
+        (Ar)--node[cout,above]{140}(Si) (Ar)--node[cout,left]{118}(Ti) (Si)--node[cout,above]{99}(Fa)
+        (Si)--node[cout,right]{80}(Ri) (Ri)--node[cout,below left]{97}(Pi) (Ri)--node[cout,left]{146}(Cr)
+        (Cr)--node[cout,below right]{138}(Pi) (Fa)--node[cout,above right]{211}(Bu) (Pi)--node[cout,above,pos=0.62]{101}(Bu);
+  \foreach \p/\n/\h/\pos in {Ar/Arad/366/left, Ze/Zerind/374/left, Or/Oradea/380/right, Ti/Timisoara/329/left,
+      Si/Sibiu/253/below left, Fa/Fagaras/178/above, Ri/Rimnicu V./193/left, Pi/Pitesti/98/above,
+      Cr/Craiova/160/left, Bu/Bucharest/0/below left}
+    \node[ville,label={[font=\scriptsize,inner sep=1.5pt,align=center]\pos:{\n\ \hc{\h}}}] at (\p) {};
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.41\linewidth}\small
+\textbf{Greedy} (slides 16--17). Arad sort ; entrent Sibiu~253, Timisoara~329, Zerind~374. Sibiu sort ; entrent
+Arad~366, Fagaras~178, Oradea~380, Rimnicu Vilcea~193. Fagaras sort ; entrent Sibiu~253, Bucharest~0.
+Bucharest sort : but.
+
+Chemin (rouge) Arad, Sibiu, Fagaras, Bucharest : $140+99+211=\mathbf{450}$.
+
+Optimal (bleu) Arad, Sibiu, Rimnicu Vilcea, Pitesti, Bucharest : $140+80+97+101=\mathbf{418}$.
+« \en{Obviously not optimal} » (slide 18).
+\end{minipage}
+\end{exemple}
+
+\begin{propriete}[Greedy search ; slide 19]\label{prop:greedy}
+Avec $b$ le \en{branching factor} et $m$ la profondeur maximale :
+\begin{itemize}
+  \item \en{Completeness} : \textbf{non}, sauf si on empêche les cycles.
+  \item \en{Optimality} : \textbf{non}, aucune garantie de rendre la solution de plus petit coût.
+  \item \en{Time complexity} : $\bigO(b^m)$, sauf si l'heuristique est bonne.
+  \item \en{Space complexity} : $\bigO(b^m)$, sauf si l'heuristique est bonne.
+\end{itemize}
+\end{propriete}
+
+% =====================================================================
+\section*{3. A* search}
+
+\begin{definition}[A* ; slides 21--24]\label{def:astar}
+A* combine UCS (optimalité, complétude) et le greedy (vitesse). Il \en{expand} toujours le nœud de plus petit
+\[ f(n)=g(n)+h(n) \qquad\text{(coût estimé de la solution la moins chère passant par $n$).}\]
+C'est l'algorithme UCS dans lequel la priorité $g(n)$ est remplacée par $g(n)+h(n)$ ; la \en{frontier} est une
+\en{priority queue}. Idée : ne pas prolonger les chemins déjà chers, se concentrer sur les chemins prometteurs.
+Si $h$ vérifie certaines conditions (sections 4 et 5), A* est \en{complete} et \en{optimal}.
+(Histoire, slide 22 : proposé en 1968 pour la planification du robot Shakey.)
+\end{definition}
+
+\begin{propriete}[Quand A* s'arrête ; slide 26]\label{prop:stop}
+On ne s'arrête \textbf{pas} quand un but \textbf{entre} dans la \en{frontier} (\en{enqueue}). On s'arrête quand un
+but en \textbf{sort} (\en{dequeue}). Un but peut entrer par un mauvais chemin, avec un $f$ plus grand que celui de
+nœuds encore en attente.
+\end{propriete}
+
+\begin{exemple}[A* sur la Roumanie ; slide 25]\label{ex:astar-roumanie}
+Même carte que l'exemple~\ref{ex:roumanie}.
+\begin{center}\small
+\begin{tabular}{@{}cll@{}}\toprule
+Sortie & Nœud sorti, $f=g+h$ & Entrent dans la \en{frontier} (avec leur $f$)\\\midrule
+1 & Arad : $0{+}366=366$ & Sibiu $140{+}253=393$ ; Timisoara $118{+}329=447$ ; Zerind $75{+}374=449$\\
+2 & Sibiu : $393$ & Rimnicu V. $220{+}193=413$ ; Fagaras $239{+}178=417$ ; Oradea $291{+}380=671$\\
+3 & Rimnicu V. : $413$ & Pitesti $317{+}98=415$ ; Craiova $366{+}160=526$\\
+4 & Pitesti : $415$ & Bucharest $418{+}0=418$\\
+5 & Fagaras : $417$ & Bucharest(2) $450{+}0=450$\\
+6 & Bucharest : $418$ & but sorti : arrêt. Chemin par Sibiu, Rimnicu V., Pitesti ; coût $418$\\\bottomrule
+\end{tabular}
+\end{center}
+À la sortie 4, Bucharest est dans la \en{frontier} ($f=418$) mais Fagaras ($417$) passe avant. Le but mal atteint
+Bucharest(2) ($f=450$) reste dans la \en{frontier} et n'est jamais rendu.
+\end{exemple}
+
+\begin{propriete}[A* search ; slide 27]\label{prop:astar}
+Telles que le cours les donne :
+\begin{itemize}
+  \item \en{Completeness} : \textbf{oui}, dès que le \en{branching} est fini et que chaque opérateur a un coût fixe
+        strictement positif.
+  \item \en{Time complexity} : \textbf{exponentielle}.
+  \item \en{Space complexity} : $\bigO(b^m)$, où $m$ est la profondeur maximale de l'espace de recherche.
+        A* \textbf{garde tous les nœuds en mémoire}.
+  \item \en{Optimality} : sous condition sur $h$. (1) \en{Admissible} : pour tout $n$, $h(n)\le$ coût réel de $n$ au but.
+        (2) \en{Consistent (monotonic)} : pour tout $n$ et tout successeur $n'$ de $n$, $h(n)\le h(n')+c(n,n')$.
+\end{itemize}
+\end{propriete}
+
+% =====================================================================
+\section*{4. Admissibilité et optimalité de A* tree search}
+
+\begin{definition}[Admissible heuristic ; slides 29--30]\label{def:adm}
+On note $\hstar(n)$ le \textbf{vrai} coût de $n$ au but le plus proche. $h$ est \en{admissible} si
+\[ 0\le h(n)\le \hstar(n)\qquad\text{pour \textbf{tout} nœud } n .\]
+$h$ ne \textbf{surestime jamais} le coût jusqu'au but : elle est \textbf{optimiste}. Une heuristique
+\en{inadmissible} est pessimiste : elle casse l'optimalité en piégeant de bons plans dans la \en{frontier}. Une
+heuristique admissible ralentit les mauvais plans sans jamais dépasser les vrais coûts : un nœud du chemin optimal
+ne peut pas « avoir l'air assez mauvais » pour ne pas être considéré. Exemple : \en{straight-line distance}.
+Slide 30 : si $n$ est la solution optimale atteignable depuis $n'$, alors $g(n)\ge g(n')+h(n')$.
+\end{definition}
+
+\begin{methode}[Méthode : vérifier l'admissibilité (slide 31)]
+\begin{minipage}[c]{0.31\linewidth}\centering
+\begin{tikzpicture}[x=0.95cm,y=0.9cm]
+  \node[etat] (A) at (0,0) {A}; \node[etat] (B) at (-0.9,-1.25) {B}; \node[etat] (C) at (0.9,-1.25) {C};
+  \node[etat] (D) at (0,-2.5) {D}; \node[but] (G) at (0,-3.85) {G};
+  \draw[arc] (A)--node[cout,above left,pos=0.4]{2}(B); \draw[arc] (A)--node[cout,above right,pos=0.4]{3}(C);
+  \draw[arc] (B)--node[cout,below left,pos=0.6]{4}(D); \draw[arc] (C)--node[cout,below right,pos=0.6]{3}(D);
+  \draw[arc] (D)--node[cout,right]{132}(G);
+  \node[hv,left=1pt of B] {$h{=}58$}; \node[hv,right=1pt of C,align=left] {$h{=}2$\\[-1pt](puis $60$)};
+  \node[hv,right=1pt of D] {$h{=}80$}; \node[hv,right=1pt of G] {$h{=}0$}; \node[hv,right=1pt of A] {(puis $h{=}45$)};
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.67\linewidth}
+\begin{enumerate}[leftmargin=*]
+  \item Calculer $\hstar(n)$ pour chaque nœud, en remontant depuis le but :
+        $\hstar(n)=\min_{n'}\,[\,c(n,n')+\hstar(n')\,]$.
+  \item Comparer $h(n)\le\hstar(n)$ \textbf{nœud par nœud}. Une seule inégalité fausse suffit : $h$ n'est pas admissible.
+\end{enumerate}
+Sur le graphe de la slide 31 ($h(C)=2$) :
+\[\begin{array}{lll}
+\text{D $\to$ Goal} : & 80\le 132 & \text{admissible}\\
+\text{B $\to$ Goal} : & 58\le 4+132=136 & \text{admissible}\\
+\text{C $\to$ Goal} : & 2\le 3+132=135 & \text{admissible}
+\end{array}\]
+Toutes les inégalités sont vraies : $h$ est admissible. (Les valeurs « puis » sont celles de la slide 42,
+exemple~\ref{ex:cons}.)
+\end{minipage}
+\end{methode}
+
+\begin{theoreme}[Optimalité de A* tree search ; slides 30, 33--36]\label{thm:tree}
+Si $h$ est \textbf{admissible}, A* en \textbf{tree search} est optimal : il ne rend jamais une solution sous-optimale.
+\end{theoreme}
+\begin{idee}
+Soit $A$ un nœud but optimal, $B$ un nœud but sous-optimal. On montre que $A$ sort de la \en{frontier} avant $B$.
+Supposons $B$ dans la \en{frontier}. Un ancêtre $n$ de $A$ (peut-être $A$ lui-même) y est aussi.
+(1)~$f(n)\le f(A)$ : $f(n)=g(n)+h(n)\le g(n)+\hstar(n)=g(A)=f(A)$ (définition de $f$, admissibilité, $h=0$ en un but).
+(2)~$f(A)<f(B)$ : $g(A)<g(B)$ car $B$ est sous-optimal, et $h=0$ en un but.
+(3)~Donc $f(n)\le f(A)<f(B)$ : $n$ est expandé avant $B$. Tous les ancêtres de $A$, puis $A$, sortent avant $B$.
+\end{idee}
+
+% =====================================================================
+\section*{5. Consistance et optimalité de A* graph search}
+
+\textbf{Rappel (slide 38, fiche C2).} \en{Graph search} = \en{tree search} + un \en{closed set} des états déjà
+expandés (stocké comme un ensemble, pas une liste). Avant d'expandre un nœud, on vérifie que son état n'a jamais été
+expandé ; sinon on le saute. On n'expand donc jamais deux fois le même état.
+
+\begin{exemple}[« A* graph search gone wrong » ; slides 39--40]\label{ex:wrong}
+Même graphe, même $h$, deux résultats. Les quatre premières sorties sont communes aux deux versions.
+\par\smallskip\noindent
+\begin{minipage}[c]{0.36\linewidth}\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[etat,fill=teal!12] (S) at (0,0) {S}; \node[etat] (A) at (1.6,0.75) {A}; \node[etat] (B) at (1.05,-1.25) {B};
+  \node[etat] (C) at (3.2,0) {C}; \node[but,fill=red!12] (G) at (3.2,-1.9) {G};
+  \draw[arc] (S)--node[cout,above left]{1}(A); \draw[arc] (S)--node[cout,below left]{1}(B);
+  \draw[arc] (A)--node[cout,above right]{1}(C); \draw[arc] (B)--node[cout,below right]{2}(C);
+  \draw[arc] (C)--node[cout,right]{3}(G);
+  \node[hv,below=1pt of S] {$h{=}2$}; \node[hv,above=1pt of A] {$h{=}4$}; \node[hv,below=1pt of B] {$h{=}1$};
+  \node[hv,above=1pt of C] {$h{=}1$}; \node[hv,left=1pt of G] {$h{=}0$};
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.63\linewidth}\small
+\begin{tabular}{@{}cll@{}}\toprule
+Sortie & Nœud sorti ($g+h$) & Entrent dans la \en{frontier}\\\midrule
+1 & S $(0+2)$ & A $(1+4=5)$, B $(1+1=2)$\\
+2 & B $(2)$ & C par B $(3+1=4)$\\
+3 & C par B $(4)$ & G par B $(6+0=6)$\\
+4 & A $(5)$ & C par A $(2+1=3)$\\\bottomrule
+\end{tabular}
+
+\smallskip
+\textbf{Tree search} : C par A $(3)$ sort, G par A $(5+0=5)$ entre puis sort. Solution \textbf{SACG, coût 5}.
+
+\textbf{Graph search} : à la sortie 4, l'état C est déjà dans le \en{closed set} (sortie 3). « C par A » est jeté. Il
+ne reste que G par B : solution \textbf{SBCG, coût 6}, sous-optimale.
+\end{minipage}
+
+\smallskip
+\textbf{Ce qui a mal tourné.} $h$ est admissible ($\hstar$ : S~5, A~4, B~5, C~3 ; $h$ : 2, 4, 1, 1) mais
+$h(A)=4 > c(A,C)+h(C)=1+1$. Sur le chemin S, A, C, $f$ \textbf{décroît} : $f(A)=5$ puis $f(C)=3$. Le bon chemin vers
+C est caché derrière A ($f=5$), alors que le mauvais chemin vers C a $f=4$. C est donc expandé d'abord par le mauvais
+chemin, et le \en{closed set} interdit de le corriger. Correctif de la slide 41 : $h(A)=2$. Alors
+$h(A)-h(C)=1\le 1$, A sort ($f=3$) avant « C par B » ($f=4$), et le \en{graph search} rend SACG, coût 5.
+\end{exemple}
+
+\begin{definition}[Consistent (monotonic) heuristic ; slides 27, 41]\label{def:cons}
+$h$ est \en{consistent} (ou \en{monotonic}) si, pour \textbf{tout} nœud $n$ et \textbf{tout} successeur $n'$ de $n$ :
+\[ h(n)\le c(n,n')+h(n') \qquad\Longleftrightarrow\qquad h(n)-h(n')\le c(n,n'). \]
+L'admissibilité compare $h$ au coût réel \textbf{jusqu'au but}. La consistance compare, \textbf{arc par arc}, la baisse
+de $h$ au coût réel de l'arc (« \en{heuristic arc cost $\le$ actual cost for each arc} »).
+\end{definition}
+
+\begin{propriete}[Conséquences de la consistance ; slide 41]\label{prop:cons}
+Si $h$ est consistante :
+\begin{itemize}
+  \item La valeur de $f$ \textbf{ne décroît jamais} le long d'un chemin :
+        $f(n')=g(n)+c(n,n')+h(n')\ge g(n)+h(n)=f(n)$.
+  \item Avec une heuristique monotone, la \textbf{première fois} que A* expand un état, il a trouvé le chemin de coût
+        minimal vers cet état. Le \en{closed set} ne peut donc plus jeter un meilleur chemin.
+\end{itemize}
+\end{propriete}
+
+\begin{exemple}[Vérifier la consistance ; slide 42]\label{ex:cons}
+Une inégalité par arc. Graphe de la méthode ci-dessus avec $h(A)=45$, $h(B)=58$, $h(C)=60$, $h(D)=80$, $h(G)=0$ :
+\[\begin{array}{l@{\ :\ }l@{\qquad\qquad}l@{\ :\ }l}
+h(A)\le c(A,B)+h(B) & 45\le 2+58 & h(A)\le c(A,C)+h(C) & 45\le 3+60\\
+h(B)\le c(B,D)+h(D) & 58\le 4+80 & h(C)\le c(C,D)+h(D) & 60\le 3+80\\
+h(D)\le c(D,G)+h(G) & 80\le 132+0
+\end{array}\]
+Tout est vrai : $h$ est consistante. Une seule inégalité fausse et $h$ n'est pas monotone. Ici $h$ \emph{augmente}
+vers le but (45, 58, 80) : la consistance interdit seulement à $h$ de baisser de plus que le coût de l'arc.
+\end{exemple}
+
+\begin{theoreme}[Optimalité de A* graph search ; slides 41, 43--44]\label{thm:graph}
+Si $h$ est \textbf{consistent}, A* en \textbf{graph search} est optimal.
+\end{theoreme}
+\begin{idee}
+Avec $h$ consistante : (fait 1) A* expand les nœuds par $f$ croissant (contours $f\le 1$, $f\le 2$, \dots) ;
+(fait 2) pour chaque état $s$, les nœuds qui atteignent $s$ de façon optimale sont expandés avant ceux qui
+l'atteignent de façon sous-optimale. Preuve par l'absurde : supposons qu'un nœud $n$ du chemin vers le but optimal
+$G^*$ manque dans la file parce qu'un nœud $n'$, pire, du même état a été sorti et expandé avant. On prend le $n$
+le plus haut dans l'arbre et $p$ son ancêtre présent dans la file quand $n'$ est sorti. Alors $f(p)\le f(n)$ par
+consistance (la slide écrit $<$), et $f(n)<f(n')$ car $n'$ est sous-optimal (même état donc même $h$, $g$ plus
+grand). Donc $p$ aurait été expandé avant $n'$ : contradiction.
+% À VÉRIFIER : slide 44 écrit f(p) < f(n) ; la consistance ne donne que f(p) <= f(n) (sans effet sur la conclusion).
+\end{idee}
+
+\begin{proposition}[Bilan de l'optimalité ; slide 45]\label{prop:bilan}
+À savoir par cœur :
+\begin{itemize}
+  \item \textbf{Tree search} : A* est optimal si $h$ est \en{admissible}. UCS est le cas particulier $h=0$.
+  \item \textbf{Graph search} : A* est optimal si $h$ est \en{consistent}. UCS est optimal ($h=0$ est consistante).
+  \item \textbf{\en{Consistency implies admissibility}} : consistent $\Rightarrow$ admissible. La réciproque est
+        \textbf{fausse} : l'heuristique de l'exemple~\ref{ex:wrong} est admissible et non consistante.
+  \item Les heuristiques admissibles « naturelles », surtout issues de \en{relaxed problems}, sont en général consistantes.
+\end{itemize}
+\end{proposition}
+
+\begin{horscours}[Compléments standard, Russell \& Norvig]\label{hc:compl}
+\textbf{Consistent $\Rightarrow$ admissible :} le long d'un plus court chemin $n=n_0,\dots,n_k=$ but, on enchaîne
+$h(n_0)\le c(n_0,n_1)+h(n_1)\le\dots\le \sum_i c(n_i,n_{i+1})+h(\text{but})=\hstar(n)$, avec $h(\text{but})=0$.
+\textbf{Réouverture :} l'algorithme~\ref{algo:bf} remet dans OPEN un nœud de CLOSED retrouvé avec un meilleur $g$.
+Sur l'exemple~\ref{ex:wrong}, il rouvre C et rend SACG, coût 5 (vérifié par script). Le théorème~\ref{thm:graph}
+concerne le \en{graph search} de la slide 38, qui ne rouvre jamais un état.
+\end{horscours}
+
+% =====================================================================
+\section*{6. Construire une bonne heuristique}
+
+\begin{definition}[Relaxed problem ; slides 47, 52, 59]\label{def:relax}
+Résoudre un problème difficile de façon optimale, c'est surtout trouver une heuristique admissible. Un
+\en{relaxed problem} est une version du problème avec \textbf{moins de restrictions} (de nouvelles actions sont
+permises). Le coût exact d'une solution du problème relâché est une heuristique admissible du problème d'origine. Les heuristiques \en{inadmissible} sont souvent utiles aussi.
+\end{definition}
+
+\begin{exemple}[Les trois relaxations du cours ; slides 48--49, 52]\label{ex:relax}
+\textbf{8-puzzle.} Règle : une tuile va de A à B si (i) A est adjacente à B et (ii) B est vide.
+\par\noindent
+\begin{minipage}[t]{0.70\linewidth}
+\begin{itemize}
+  \item $h_1(n)$ = nombre de \en{misplaced tiles} (tuiles mal placées). Slide : on retire (i).
+  \item $h_2(n)$ = \en{total Manhattan distance} : somme, sur les tuiles, du nombre de cases qui séparent la tuile
+        de sa place finale. Slide : on retire (ii).
+\end{itemize}
+Sur l'exemple ci-contre : $h_1(\text{Start})=\mathbf{8}$ (les 8 tuiles sont mal placées) et, pour les tuiles
+1 à 8, $h_2(\text{Start})=3+1+2+2+2+3+3+2=\mathbf{18}$. $h_1$ et $h_2$ sont admissibles. La case vide ne compte pas.
+(Hors cours : le vrai coût est $\hstar=26$.)
+\end{minipage}\hfill
+\begin{minipage}[t]{0.27\linewidth}\centering\small
+\vspace{6pt}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|c|c|c|}\hline 7&2&4\\\hline 5& &6\\\hline 8&3&1\\\hline\end{tabular}\ \
+\begin{tabular}{|c|c|c|}\hline  &1&2\\\hline 3&4&5\\\hline 6&7&8\\\hline\end{tabular}\\[2pt]
+{\scriptsize Start State \hspace{1.2em} Goal State}
+\end{minipage}
+
+\smallskip
+\textbf{Roumanie.} On ajoute une route directe de chaque ville au but (moins de restrictions sur les déplacements) :
+\en{straight-line distance}.
+\textbf{Traveling salesman (TSP).} Un tour est un graphe connexe où chaque nœud a 2 voisins. On garde « graphe
+connexe », on retire « 2 voisins » : \en{minimum cost spanning tree heuristic} (fiche LAB3 pour le TSP).
+\end{exemple}
+
+\begin{definition}[Dominance ; slide 50]\label{def:dom}
+Si $h_a(n)\ge h_b(n)$ pour tout $n$, toutes deux admissibles, alors $h_a$ \textbf{domine} $h_b$, et $h_a$ est
+\textbf{meilleure pour la recherche}. Dans l'exemple~\ref{ex:relax}, $h_2$ est meilleure que $h_1$.
+\end{definition}
+
+\begin{propriete}[Max d'heuristiques admissibles ; slide 50]\label{prop:max}
+Le maximum d'heuristiques admissibles est admissible : $h(n)=\max\{h_1(n),\dots,h_m(n)\}$, et il domine chacune
+d'elles. Ordre de la slide : \en{zero} $\le h_c\le h_a\le \max(h_a,h_b)\le$ \en{exact} (c'est-à-dire $\hstar$).
+\end{propriete}
+
+\begin{remarque}[Effet mesuré ; slide 51, tableau de Russell \& Norvig]
+Nœuds générés sur le 8-puzzle, solution à profondeur $d=12$ : IDS $3\,644\,035$, A*($h_1$) $227$, A*($h_2$) $73$.
+À $d=24$ : A*($h_1$) $39\,135$, A*($h_2$) $1\,641$. L'heuristique qui domine génère moins de nœuds.
+\end{remarque}
+
+\begin{exemple}[Exercice A* de la slide 53 : $h$ est-elle admissible ? consistante ?]\label{ex:slide53}
+Réponse non donnée dans les slides ; calcul vérifié par script.
+\par\smallskip\noindent
+\begin{minipage}[c]{0.50\linewidth}\centering
+\begin{tikzpicture}[x=1.02cm,y=0.86cm,every node/.append style={font=\small}]
+  \node[etat] (A) at (0,1.15) {A}; \node[etat] (B) at (1.2,2.3) {B}; \node[etat] (C) at (1.2,0) {C};
+  \node[etat] (D) at (3.3,0) {D}; \node[etat] (E) at (4.0,2.3) {E}; \node[but] (H) at (6.2,2.3) {H};
+  \node[etat] (I) at (5.0,0.65) {I}; \node[etat] (F) at (5.0,-0.95) {F}; \node[etat] (G) at (7.0,0) {G};
+  \draw (A)--node[cout,above left]{8}(B) (A)--node[cout,below left]{7}(C) (B)--node[cout,above]{13}(E)
+        (C)--node[cout,above]{8}(D) (D)--node[cout,left]{5}(E) (D)--node[cout,above]{5}(I)
+        (D)--node[cout,below left]{6}(F) (E)--node[cout,above]{11}(H) (I)--node[cout,above]{6}(G)
+        (F)--node[cout,below right]{5}(G) (G)--node[cout,right]{4}(H);
+  \node[hv,left=0pt of A] {(17)}; \node[hv,above=0pt of B] {(20)}; \node[hv,below=0pt of C] {(15)};
+  \node[hv,below=0pt of D] {(8)}; \node[hv,above=0pt of E] {(8)}; \node[hv,above=0pt of H] {(0)};
+  \node[hv,above=0pt of I] {(6)}; \node[hv,below=0pt of F] {(6)}; \node[hv,below=0pt of G] {(4)};
+\end{tikzpicture}
+
+{\scriptsize Start = A, Goal = H ; graphe non orienté ; \hc{(x)} = valeur de $h$.}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.49\linewidth}\small
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}l*{9}{c}@{}}\toprule
+$n$ & A & B & C & D & E & F & G & I & H\\\midrule
+$h$ & 17 & 20 & 15 & 8 & 8 & 6 & 4 & 6 & 0\\
+$\hstar$ & 30 & 24 & 23 & 15 & 11 & 9 & 4 & 10 & 0\\\bottomrule
+\end{tabular}
+
+\smallskip
+$h\le\hstar$ partout : \textbf{admissible}. Arête non orientée : il faut $|h(u)-h(v)|\le c(u,v)$. Les plus serrées :
+B--E ($12\le 13$), C--D ($7\le 8$), G--H ($4\le 4$), E--H ($8\le 11$). Toutes passent : \textbf{consistante}. A* rend
+un chemin de coût 30 (A, C, D, I, G, H ou A, C, D, F, G, H).
+\end{minipage}
+\end{exemple}
+
+% =====================================================================
+\section*{7. Bilan : UCS, greedy, A*}
+
+\begin{center}\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}\toprule
+ & \textbf{UCS} (Lecture 2) & \textbf{Greedy best-first} & \textbf{A*}\\\midrule
+\en{Frontier} & \en{priority queue} sur $g(n)$ & \en{priority queue} sur $h(n)$ & \en{priority queue} sur $g(n)+h(n)$\\
+\en{Complete} ? & Oui, si la meilleure solution a un coût fini et si le coût minimal d'un arc est positif
+   & Non, sauf si on empêche les cycles
+   & Oui, si \en{branching} fini et coût fixe positif pour chaque opérateur\\
+\en{Optimal} ? & Oui & Non
+   & Oui si $h$ admissible (\en{tree search}) ; si $h$ consistante (\en{graph search})\\
+Temps & $\bigO(b^{\Cstar/\varepsilon})$ & $\bigO(b^m)$, sauf bonne heuristique & Exponentiel\\
+Espace & $\bigO(b^{\Cstar/\varepsilon})$ & $\bigO(b^m)$, sauf bonne heuristique
+   & $\bigO(b^m)$ : garde tous les nœuds en mémoire\\\bottomrule
+\end{tabularx}
+\end{center}
+{\small $\Cstar$ : coût de la solution optimale ; $\varepsilon$ : coût minimal d'un arc ; $m$ : profondeur maximale.
+UCS = A* avec $h=0$ ; greedy = A* sans $g$.}\par
+
+\begin{propriete}[A* : avantages, limites, variantes ; slides 55--57]\label{prop:pros}
+Ce que le cours en dit :
+\begin{itemize}
+  \item \textbf{Avantages} (slide 56) : A* « \en{expands the fewest nodes of the tree} », il est optimal et complet,
+        il résout des problèmes très complexes (jeux vidéo, \en{routing}, \en{robot motion planning}, traduction\dots).
+  \item \textbf{Limites} : la \textbf{mémoire} (principal défaut : il garde tous les nœuds générés, donc inutilisable
+        sur beaucoup de grands problèmes) et un temps exponentiel.
+  \item \textbf{Variantes citées} : \en{iterative deepening A*} (IDA*), \en{memory-bounded A*} (MA*),
+        \en{simplified memory-bounded A*} (SMA*), \en{recursive best-first search} (RBFS), \en{dynamic A*} (DA*),
+        \en{real time A*}, \en{hierarchical A*}.
+\end{itemize}
+\end{propriete}
+
+\begin{alerte}
+\begin{itemize}
+  \item \textbf{Slide 56}, « \en{A* is the best algorithm} », « \en{optimal and complete} » : vrai seulement sous les
+        hypothèses de~\ref{prop:astar} et~\ref{prop:bilan}. Version standard (hors cours) : pour une $h$ consistante,
+        aucun autre algorithme optimal n'est garanti d'expandre moins de nœuds que A*.
+        % À VÉRIFIER : slide 56 énonce ces avantages sans condition sur h ; R&N parle d'« optimally efficient ».
+  \item \textbf{Slide 52}, 8-puzzle : la slide obtient les \en{misplaced tiles} en retirant seulement (i). Chez
+        Russell \& Norvig, $h_1$ vient du problème où l'on retire (i) \textbf{et} (ii) : une tuile va n'importe où en
+        un coup. À l'examen, répondre comme la slide.
+        % À VÉRIFIER : R&N 3.6.2, retirer seulement l'adjacence donne l'heuristique de Gaschnig, pas h1.
+  \item \textbf{Slides 16 et 25}, Fagaras : l'arbre de la slide 16 affiche $h=176$ (Russell \& Norvig), la table
+        des slides 10, 16 et 25 donne $178$, d'où $f=239+178=417$. Sans effet sur les chemins trouvés.
+        % À VÉRIFIER : 176 (figure R&N reprise slide 16) contre 178 (table de la slide).
+\end{itemize}
+\end{alerte}
+
+% =====================================================================
+\section*{8. Méthode et exemples d'annale}
+
+\begin{methode}[Méthode : intervalle des valeurs de $h$ qui la rendent admissible et consistante (annale 2025, Q15)]
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Consistance.} Écrire, pour \textbf{chaque arc orienté} $u\to v$ : $h(u)\le c(u,v)+h(v)$. Pour un nœud
+        inconnu $x$ :
+        \[ \underbrace{\max_{p\to x}\,[\,h(p)-c(p,x)\,]}_{\text{borne inf. : ses prédécesseurs}}
+           \;\le\; h(x)\;\le\; \underbrace{\min_{x\to s}\,[\,c(x,s)+h(s)\,]}_{\text{borne sup. : ses successeurs}}
+           \qquad\text{et } h(x)\ge 0 .\]
+  \item \textbf{Admissibilité.} Calculer $\hstar$ et vérifier $h\le\hstar$ : pour les valeurs \textbf{données} (une
+        seule fausse et la réponse est « \en{not possible} ») et pour les inconnues ($h(x)\le\hstar(x)$).
+  \item Conclure : borne inf. $>$ borne sup. signifie impossible ; égalité signifie valeur unique. Vérifier aussi les
+        arcs entre deux nœuds connus. Si deux inconnues sont reliées par un arc, leurs intervalles sont liés.
+\end{enumerate}
+\begin{minipage}[c]{0.52\linewidth}\centering
+\begin{tikzpicture}[x=1.05cm,y=1cm,nd/.style={etat,minimum size=8.5mm,font=\scriptsize,align=center}]
+  \node[nd] (S) at (0,0) {Start\\[-2pt]$9$}; \node[nd] (A) at (1.7,0.8) {A\\[-2pt]\hc{?}};
+  \node[nd] (C) at (1.7,-0.9) {C\\[-2pt]$7$}; \node[nd] (B) at (3.7,1.45) {B\\[-2pt]$2$};
+  \node[nd] (F) at (3.7,0.05) {F\\[-2pt]$5$}; \node[nd] (E) at (3.7,-1.45) {E\\[-2pt]\hc{?}};
+  \node[nd] (D) at (5.6,0.8) {D\\[-2pt]\hc{?}}; \node[nd,double] (Go) at (7.2,-0.35) {Goal\\[-2pt]$0$};
+  \draw[arc] (S)--node[cout,above left]{3}(A); \draw[arc] (S)--node[cout,below left]{2}(C);
+  \draw[arc] (A)--node[cout,above]{5}(B); \draw[arc] (A)--node[cout,below]{1}(F);
+  \draw[arc] (B)--node[cout,above]{2}(D); \draw[arc] (F)--node[cout,above]{4}(D);
+  \draw[arc] (C)--node[cout,below]{2}(E); \draw[arc] (E)--node[cout,left]{1}(F);
+  \draw[arc] (E)--node[cout,below]{6}(Go); \draw[arc] (D)--node[cout,above right]{3}(Go);
+\end{tikzpicture}
+
+{\scriptsize Dans chaque nœud : la valeur de $h$ donnée par l'énoncé.}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.47\linewidth}\small
+\textbf{A} : Start$\to$A : $9\le 3+h(A)$, donc $h(A)\ge 6$. A$\to$F : $h(A)\le 1+5=6$. A$\to$B : $h(A)\le 5+2=7$.
+Donc $\boldsymbol{h(A)=6}$.
+
+\textbf{D} : F$\to$D : $5\le 4+h(D)$, donc $h(D)\ge 1$. B$\to$D : $h(D)\ge 0$. D$\to$Goal : $h(D)\le 3+0$.
+Donc $\boldsymbol{1\le h(D)\le 3}$.
+
+\textbf{E} : C$\to$E : $7\le 2+h(E)$, donc $h(E)\ge 5$. E$\to$F : $h(E)\le 1+5$. E$\to$Goal : $h(E)\le 6+0$.
+Donc $\boldsymbol{5\le h(E)\le 6}$.
+\end{minipage}
+
+\smallskip
+Admissibilité : $\hstar$(Start, A, B, C, D, E, F) $=10,\,8,\,5,\,8,\,3,\,6,\,7$. Les valeurs données passent
+($9\le10$, $7\le 8$, $2\le5$, $5\le7$) et les bornes $h(A)\le 8$, $h(D)\le 3$, $h(E)\le 6$ n'ajoutent rien. Aucun arc
+ne relie deux inconnues : les trois intervalles sont indépendants. Résultat vérifié par script (force brute).
+\end{methode}
+
+\begin{exemple}[Annale 2025, Q14 : greedy $H_1$, greedy $H_3$, A* $H_3$]\label{ex:q14}
+« Quels buts \emph{peuvent} être rendus ? » Égalités dans la \en{frontier} départagées au hasard ; test du but à la
+sortie de la \en{frontier}.
+\par\smallskip\noindent
+\begin{minipage}[c]{0.30\linewidth}\centering
+\begin{tikzpicture}[x=0.95cm,y=0.9cm]
+  \node[etat] (S) at (0,0) {S}; \node[etat] (A) at (-0.95,-1.1) {A}; \node[etat] (B) at (0.95,-1.1) {B};
+  \node[but,font=\scriptsize] (G1) at (-1.9,-2.25) {$G_1$}; \node[etat] (C) at (0,-2.25) {C};
+  \node[but,font=\scriptsize] (G3) at (0.95,-2.6) {$G_3$}; \node[but,font=\scriptsize] (G2) at (0,-3.7) {$G_2$};
+  \draw[arc] (S)--node[cout,above left]{3}(A); \draw[arc] (S)--node[cout,above right]{1}(B);
+  \draw[arc] (A)--node[cout,above left]{9}(G1); \draw[arc] (A)--node[cout,above right]{4}(C);
+  \draw[arc] (C)--node[cout,below]{5}(G1); \draw[arc] (C)--node[cout,right]{2}(G2);
+  \draw[arc] (B)--node[cout,right]{12}(G3);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.68\linewidth}\small
+\begin{tabular}{@{}lccccc@{}}\toprule
+Nœud & $H_1$ & $H_2$ & $H_3$ & $H_4$ & $\hstar$\\\midrule
+S & 0 & 7 & 7 & 7 & 9\\ A & 0 & \hc{7} & \hc{7} & 4 & 6\\ B & 0 & 6 & 7 & 7 & 12\\ C & 0 & 1 & 1 & 1 & 2\\
+$G_1,G_2,G_3$ & 0 & 0 & 0 & 0 & 0\\\bottomrule
+\end{tabular}
+
+\smallskip
+Coûts des solutions : S, A, C, $G_2$ : $3+4+2=\mathbf{9}$ (optimal) ; S, A, $G_1$ : $12$ ; S, A, C, $G_1$ : $12$ ;
+S, B, $G_3$ : $13$.
+
+$H_1$ et $H_4$ : admissibles et consistantes. $H_2$ et $H_3$ : \textbf{ni admissibles} ($h(A)=7>\hstar(A)=6$)
+\textbf{ni consistantes} (arc A$\to$C : $7>4+1$).
+\end{minipage}
+
+\smallskip
+\textbf{Greedy $H_1$} ($h=0$ partout) : toutes les priorités valent 0, chaque sortie est un tirage au hasard. S sort ;
+\{A, B\}. Si A sort, $G_1$ et C entrent : $G_1$ peut sortir, ou bien C puis $G_2$. Si B sort, $G_3$ entre et peut
+sortir. Réponse : $\boldsymbol{G_1, G_2, G_3}$.
+
+\textbf{Greedy $H_3$} : S sort ; A(7) et B(7) sont à égalité.
+Si A sort : \en{frontier} B(7), $G_1$(0), C(1), donc $G_1$ sort. Si B sort : \en{frontier} A(7), $G_3$(0), donc
+$G_3$ sort. $G_2$ est impossible : il n'entre qu'après l'expansion de C, or C(1) entre en même temps que $G_1$(0) qui
+sort avant lui. Réponse : $\boldsymbol{G_1, G_3}$.
+
+\textbf{A* $H_3$} (aucune égalité, un seul déroulé) :
+\begin{center}\small
+\begin{tabular}{@{}cll@{}}\toprule
+Sortie & Nœud sorti, $f=g+h$ & \en{Frontier} après expansion\\\midrule
+1 & S : $0+7=7$ & B $1+7=8$ ; A $3+7=10$\\
+2 & B : $8$ & A $10$ ; $G_3$ $13+0=13$\\
+3 & A : $10$ & C $7+1=8$ ; $G_1$ $12+0=12$ ; $G_3$ $13$\\
+4 & C : $8$ & $G_2$ $9+0=9$ ; $G_1$ $12$ (par A) ; $G_1$ $12$ (par C) ; $G_3$ $13$\\
+5 & $G_2$ : $9$ & but sorti : arrêt. Chemin S, A, C, $G_2$, coût 9\\\bottomrule
+\end{tabular}
+\end{center}
+Réponse : $\boldsymbol{G_2}$. Trois leçons. (a) $G_3$ et $G_1$ entrent dans la \en{frontier} avant $G_2$ : s'arrêter à
+l'entrée rendrait $G_3$ (coût 13). (b) $f$ décroît de A (10) à C (8) : signe que $H_3$ n'est pas consistante.
+(c) $H_3$ n'est \textbf{pas admissible} en A et A* rend quand même l'optimum : $f(A)=10$ reste sous le $f$ des buts
+sous-optimaux (12 et 13). L'admissibilité est une condition \textbf{suffisante}, pas nécessaire.
+
+Autres cas, vérifiés par script : greedy $H_2$ rend $G_3$ ; greedy $H_4$ rend $G_1$ ; A* avec $H_1$, $H_2$ ou $H_4$
+rend $G_2$.
+\end{exemple}
+
+\begin{examen}
+Annale 2025, partie 3 (\en{Uninformed and Informed Search}, 10 points sur 40) :
+\begin{itemize}
+  \item \textbf{Q6} (V/F) « \en{If an A*-search heuristic is consistent, then it is also admissible} » : \vrai{}
+        (proposition~\ref{prop:bilan}).
+  \item \textbf{Q7} (V/F) « \en{Uniform-Cost Search will never expand more nodes than A*-search} » : \faux. UCS est A*
+        avec $h=0$ : il explore dans toutes les directions, alors qu'une heuristique concentre A* vers le but.
+        (Par script, hors slides : sur la Roumanie, A* expand 5 villes avant de sortir Bucharest, UCS en expand 12.)
+  \item \textbf{Q10} (plusieurs réponses, un but est atteignable, « \en{optimal} ? ») : \en{uniform-cost tree search},
+        A* \en{graph search} avec $h=0$, A* \en{tree search} avec $h=0$. $h=0$ est admissible et consistante, et A*
+        avec $h=0$ est UCS. Pas BFS (optimal seulement à coûts identiques), pas DFS.
+  \item \textbf{Q11} (plusieurs réponses, but peut-être inatteignable, « \en{complete} ? ») : seulement A*
+        \en{graph search} avec $h=0$. Sans but, un \en{tree search} peut tourner sans fin dans un cycle ; le
+        \en{graph search} n'expand chaque état qu'une fois et finit par s'arrêter si l'espace d'états est fini
+        (fiche C2).
+  \item \textbf{Q13} (QCM) « \en{for A* to be optimal, $h(n)$ must be} » : \en{Admissible (it never overestimates the
+        cost)}. « \en{Consistent only (admissibility is not required)} » est faux, car consistent $\Rightarrow$
+        admissible. « \en{Equal to zero} » suffit mais n'est pas nécessaire. « \en{Greater than the actual cost} » :
+        c'est l'inverse.
+  \item \textbf{Q14} (plusieurs réponses) : greedy $H_1$ : $G_1,G_2,G_3$ ; greedy $H_3$ : $G_1,G_3$ ; A* $H_3$ : $G_2$
+        (exemple~\ref{ex:q14}). DFS, BFS, UCS du même graphe : fiche C2.
+  \item \textbf{Q15} (2 points, réponse courte) : $h(A)=6$ ; $1\le h(D)\le 3$ ; $5\le h(E)\le 6$
+        (méthode de la section 8). Une ligne de justification par borne suffit.
+\end{itemize}
+\textbf{Variantes probables.} V/F : « \en{admissible implies consistent} » (faux) ; « \en{greedy search is
+optimal} » (faux) ; « \en{A* stops as soon as a goal is generated} » (faux) ; « \en{the max of two admissible
+heuristics is admissible} » (vrai). Calculer $h_1$ et $h_2$ sur un 8-puzzle. Dire si une $h$ donnée est admissible,
+consistante. Dérouler greedy ou A* avec une autre colonne de Q14. Citer le principal défaut de A* (mémoire).
+\end{examen}
+
+\begin{piege}
+\begin{itemize}
+  \item \textbf{Arrêt de A*} : quand un but \textbf{sort} de la \en{frontier}, pas quand il y entre
+        (propriété~\ref{prop:stop}).
+  \item \textbf{Admissible = optimiste = sous-estime} ($h\le\hstar$, égalité permise). Une heuristique qui surestime
+        est pessimiste et non admissible. $h=0$ est admissible et consistante.
+  \item \textbf{Consistent $\Rightarrow$ admissible}, jamais l'inverse. \en{Tree search} : admissible suffit.
+        \en{Graph search} : il faut consistent (exemple~\ref{ex:wrong}).
+  \item \textbf{Consistance $\ne$ « $h$ décroît vers le but »} : c'est une inégalité par arc, dans le sens de l'arc.
+        Arc orienté : une inégalité. Arête non orientée : deux, soit $|h(u)-h(v)|\le c(u,v)$.
+  \item \textbf{Greedy ignore $g$.} Greedy avec $h=0$ est un tirage au hasard, pas UCS. C'est A* avec $h=0$ qui est UCS.
+  \item \textbf{Dominance} : entre deux heuristiques admissibles, la plus \textbf{grande} est la meilleure.
+  \item $h$ dépend de l'\textbf{état}, $g$ du chemin. Greedy : $\bigO(b^m)$ en temps \textbf{et} en espace. A* : la
+        limite pratique est la mémoire.
+\end{itemize}
+\end{piege}
+
+\begin{liens}
+\begin{itemize}
+  \item \textbf{Fiche C2} : UCS (A* avec $h=0$), \en{tree search} contre \en{graph search}, test du but à la sortie
+        de la \en{frontier}. \textbf{Fiche M1} : dérouler greedy et A* à la main.
+  \item \textbf{Fiche LAB12} : heuristiques \en{Manhattan} et \en{Euclidean} dans le labyrinthe, greedy et A* comparés
+        à BFS et UCS. \textbf{Fiche LAB3} : TSP.
+  \item \textbf{Fiche C4} : le \en{local search} garde une fonction d'évaluation mais ni \en{frontier} ni chemin.
+        \textbf{Fiche P1} (Tree of Thoughts) : BFS et DFS guidés par une évaluation des états, qui sert d'heuristique.
+\end{itemize}
+\end{liens}
+
+\end{document}

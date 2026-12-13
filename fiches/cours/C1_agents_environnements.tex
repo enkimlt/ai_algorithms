@@ -1,0 +1,299 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+\begin{document}
+\fiche{C1}{Agents et environnements}{Introduction: intelligent agents, rationality, task environments}
+
+\textit{Source : Lecture 1 (Introduction), slides 16 à 59. Hypothèses du \en{search} : Lecture 2, slide 8.
+Organisation du cours (slides 2 à 15), en une ligne : note finale = 50\,\% examen écrit (1\,h\,30, QCM, réponses
+courtes, questions sur le papier \en{Tree of Thoughts}) + 50\,\% labs (deux oraux).}
+
+% ======================================================================
+\section*{1. Du besoin réel à la méthode}
+
+Résoudre un problème avec l'IA, c'est traduire un besoin réel en un \textbf{problème de décision formel}
+(slide 19).
+
+\begin{propriete}[Quel problème appelle quelle méthode, slides 18 et 20]\label{c1:methodes}
+\leavevmode\par\smallskip
+{\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
+\toprule
+\textbf{Problème type} & \textbf{Ce qu'on cherche} & \textbf{Méthode du cours}\\
+\midrule
+\en{Route planning} & un chemin de faible coût de l'état initial à la destination & \en{Search algorithms} (C2, C3)\\
+\en{Timetabling} & affecter cours, salles, créneaux sous contraintes & CSP (C5)\\
+\en{Game or level optimisation} & améliorer une solution candidate, générer des niveaux & \en{Local search}, GA (C4)\\
+\en{Robot or game control} & les actions de meilleure récompense à long terme & MDP, \en{Q-learning} (C6)\\
+\bottomrule
+\end{tabularx}}
+
+\smallskip
+Un même domaine (Minecraft, slide 20) donne les quatre formulations : chemin vers une ressource, fabrication sous
+contraintes de recettes, génération d'un niveau jouable, \en{policy} apprise par interaction. D'où la phrase à
+retenir : \en{The appropriate AI method depends on the problem being formulated, not simply on the application domain.}
+\end{propriete}
+
+% ======================================================================
+\section*{2. Agents et rationalité}
+
+\begin{definition}[Agent, slide 27]\label{c1:agent}
+Un \textbf{agent} est tout ce qui \textbf{perçoit} son environnement par des \en{sensors} (capteurs) et \textbf{agit}
+sur lui par des \en{actuators} (effecteurs, \en{effectors}). L'\textbf{environnement} est le cadre du problème
+(\en{the problem setting}, slide 50).
+Les \en{percepts} (ce qui est perçu) sont contraints par \en{sensors} + environnement ; les actions par
+\en{actuators} + environnement. Agent humain : yeux, oreilles / mains, jambes, bouche. Agent robotique : caméras,
+télémètres infrarouges / moteurs, haut-parleurs, écrans.
+\end{definition}
+
+\begin{definition}[Agent function, agent program, slide 28]\label{c1:fonction}
+Abstraitement, un agent est une fonction qui associe une action à une suite de percepts. L'\en{agent program}
+tourne sur l'\textbf{architecture} physique pour produire $f$ :
+\[ f : \mathcal{P}^{*} \longrightarrow \mathcal{A}
+   \qquad\text{et}\qquad \textbf{agent = architecture + program}, \]
+où $\mathcal{P}^{*}$ est l'ensemble des suites de percepts (l'historique) et $\mathcal{A}$ l'ensemble des actions.
+\end{definition}
+
+\begin{exemple}[Vacuum-cleaner world, slides 29 et 39]\label{c1:vacuum}
+Deux cases A et B, chacune propre ou sale. \en{Percepts} : position et contenu, par exemple $[A, Dirty]$.
+Actions : \en{Left}, \en{Right}, \en{Suck} (et \en{NoOp}, slide 39). Début de la table de l'\en{agent function} :
+$[A, Clean] \mapsto$ \en{Right} ; $[A, Dirty] \mapsto$ \en{Suck} ; $[B, Clean] \mapsto$ \en{Left} ;
+$[B, Dirty] \mapsto$ \en{Suck} ; $[A, Clean], [A, Clean] \mapsto$ \en{Right} ; $[A, Clean], [A, Dirty] \mapsto$ \en{Suck} ; etc.
+La table porte sur des \textbf{suites} de percepts : elle est infinie. Un programme court suffit pourtant à la
+produire (agent réflexe de la slide 39) : si \en{status = Dirty} alors \en{Suck} ; sinon si \en{location = A} alors
+\en{Right} ; sinon si \en{location = B} alors \en{Left}.
+\end{exemple}
+
+\begin{definition}[Rational agent, slides 30 et 31]\label{c1:rationnel}
+Un \textbf{agent rationnel} choisit l'action dont on \textbf{attend} qu'elle maximise sa performance, étant donné :
+\begin{enumerate*}[label=(\roman*)]
+  \item son historique de percepts ;
+  \item sa connaissance a priori ou son modèle de l'environnement ;
+  \item les actions disponibles ;
+  \item l'incertitude sur les résultats possibles.
+\end{enumerate*}
+\end{definition}
+
+\begin{definition}[Performance measure, utility function, expected utility, slide 31]\label{c1:utilite}
+\leavevmode
+\begin{itemize}
+  \item \en{Performance measure} : critère \textbf{externe} servant à évaluer le comportement de l'agent.
+  \item \en{Utility function} : représentation \textbf{numérique} des préférences de l'agent sur les états ou les
+        résultats (\en{outcomes}).
+  \item \en{Expected utility} (utilité espérée) d'une action :
+  \[ EU(\textit{action}) \;=\; \sum_{\textit{outcomes}} P(\textit{outcome} \mid \textit{action})\; U(\textit{outcome}). \]
+\end{itemize}
+\end{definition}
+
+\begin{remarque}[Rationnel ne veut pas dire gagnant, slide 31]\label{c1:pasgagnant}
+\en{A rational action does not guarantee a successful outcome: it is the best decision given the information
+available at the time.} Illustration (chiffres inventés) : $a$ donne $U = 10$ avec probabilité $0{,}7$ et $U = -5$
+avec probabilité $0{,}3$, donc $EU(a) = 5{,}5$ ; $b$ donne $U = 4$ à coup sûr. L'agent rationnel choisit $a$,
+même si $a$ peut finir à $-5$.
+\end{remarque}
+
+% ======================================================================
+\section*{3. Spécifier la tâche : PEAS}
+
+\begin{definition}[PEAS, slide 32]\label{c1:peas}
+\textbf{PEAS} est un cadre pour spécifier la tâche d'un agent intelligent (le \en{task environment}).
+\textbf{P}\en{erformance measure} : qu'est-ce qui compte comme un succès ?
+\textbf{E}\en{nvironment} : dans quel monde l'agent opère-t-il (représentation formelle des états du monde) ?
+\textbf{A}\en{ctuators} : comment agit-il sur l'environnement (état + action $\to$ état successeur, ou distribution
+sur les états successeurs) ?
+\textbf{S}\en{ensors} : quelle information peut-il percevoir ?
+\end{definition}
+
+\begin{exemple}[PEAS du taxi autonome, slide 33]\label{c1:taxi}
+\leavevmode\par\smallskip
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\en{Performance measure} & \en{Safety, legality, travel time, comfort, energy consumption, profitability}\\
+\en{Environment} & \en{Roads, traffic, pedestrians, passengers, weather, roadworks}\\
+\en{Actuators} & \en{Steering, accelerator, brakes, indicators, horn, display}\\
+\en{Sensors} & \en{Cameras, lidar, radar, GPS, speedometer, microphones}\\
+\bottomrule
+\end{tabularx}
+\end{exemple}
+
+% ======================================================================
+\section*{4. Les types d'agents}
+
+Tous sont des agents rationnels (slide 37). Du plus simple au plus riche :
+
+\begin{definition}[Simple reflex agent, slides 38 à 40]\label{c1:reflex}
+Choisit l'action à partir du \textbf{percept courant seulement}, par des règles \en{condition-action} fixes
+(\en{if the car in front is braking, then apply the brakes}). Ni état interne, ni mémoire des percepts passés,
+ni prise en compte des conséquences futures. Efficace mais limité : il ne marche que si la bonne décision peut être
+prise à partir du seul percept courant.
+\end{definition}
+
+\begin{definition}[Model-based reflex agent, slides 41 et 42]\label{c1:modele}
+Maintient un \textbf{état interne}, fonction de l'historique des percepts, pour suivre la partie du monde qu'il ne
+voit pas. Il lui faut un \en{transition model} (effets de ses actions, et évolution du monde sans lui) et un
+\en{sensor model} (comment l'état du monde se reflète dans les percepts). Il décide ensuite comme l'agent réflexe :
+règles \en{condition-action}, appliquées à l'état estimé.
+\end{definition}
+
+\begin{definition}[Goal-based agent, planning agent, slides 43 à 45]\label{c1:but}
+Choisit l'action (ou la suite d'actions) à partir de l'état courant \textbf{et d'un but} (\en{goal}) décrivant les
+situations souhaitables. C'est un \en{planning agent} : il se demande \og\en{what if}\fg{}, décide d'après les
+conséquences supposées de ses actions, et a donc besoin d'un \textbf{modèle} du monde et d'un \en{goal test}.
+Slide 44 : si le plan est vide, \en{plan} $\leftarrow$ PLAN(\en{state, goal, model}). Pacman : manger tous les points.
+\end{definition}
+
+\begin{definition}[Utility-based agent, slides 46 et 47]\label{c1:util}
+Choisit l'action en \textbf{maximisant la fonction d'utilité} (si la mesure de performance externe et la fonction
+d'utilité sont en accord). Même squelette, avec PLAN(\en{state, utility function, model}). Pacman : manger tous les
+points \textbf{par le chemin le plus court}.
+\end{definition}
+
+\begin{definition}[Learning agent, slide 48]\label{c1:learning}
+Agent capable de \textbf{s'améliorer lui-même}, donc de devenir plus compétent que sa connaissance initiale ne le
+permet. Il apprend : comment le monde évolue ; les conséquences des actions ; l'utilité des actions grâce aux
+\en{rewards}. \textbf{N'importe quel type d'agent} peut être construit comme un \en{learning agent}, ou non.
+Plus tard dans le cours : le \en{Q-learning} (fiche C6).
+\end{definition}
+
+\begin{propriete}[Ce qui distingue les types d'agents, slides 37 à 48]\label{c1:tableau}
+\leavevmode\par\smallskip
+{\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{3.7cm}@{}}
+\toprule
+\textbf{Type} & \textbf{Décision fondée sur} & \textbf{Mémoire, modèle} & \textbf{Objectif}\\
+\midrule
+\en{Simple reflex} & le percept courant, règles \en{condition-action} & aucun état interne, pas de modèle & aucun objectif explicite\\
+\en{Model-based reflex} & l'état estimé du monde, règles \en{condition-action} & état interne ; \en{transition model} et \en{sensor model} & aucun objectif explicite\\
+\en{Goal-based} & l'état, le modèle et un but ; planifie & état interne et modèle & un \en{goal} : atteint ou non (binaire)\\
+\en{Utility-based} & l'état, le modèle et une \en{utility function} ; planifie & état interne et modèle & maximiser l'utilité (numérique)\\
+\en{Learning} & comme l'un des quatre, mais amélioré par l'expérience & ses connaissances changent & devenir meilleur que sa connaissance initiale\\
+\bottomrule
+\end{tabularx}}
+
+\smallskip
+\en{Goal-based} contre \en{utility-based} (slides 44 et 46) :
+
+\smallskip
+{\small
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+ & \textbf{\en{Goal-based}} & \textbf{\en{Utility-based}}\\
+\midrule
+Question posée & \en{Does this action lead to a goal?} & \en{Which outcome is best?}\\
+Évaluation & but atteint ou non atteint & préférence numérique\\
+Compromis (\en{trade-offs}) & limités & explicitement représentés\\
+Incertitude & pas nécessairement gérée & comparée par l'\en{expected utility}\\
+\bottomrule
+\end{tabularx}}
+\end{propriete}
+
+% ======================================================================
+\section*{5. Les propriétés des environnements}
+
+\begin{definition}[Caractériser un environnement, slides 51 à 55]\label{c1:env}
+Six propriétés courantes (liste non exhaustive), plus une caractéristique additionnelle. Pour chacune, la question à
+se poser :
+
+\smallskip
+{\small
+\begin{tabularx}{\linewidth}{@{}p{4.2cm}X@{}}
+\toprule
+\textbf{Propriété} & \textbf{Question, et sens des deux mots}\\
+\midrule
+\en{Fully / partially observable} & Les \en{sensors} donnent-ils l'état complet du monde ? \en{Fully} : l'agent
+  perçoit tout. \en{Partially} : capteurs bruités, imprécis ou incomplets.\\
+\en{Deterministic / stochastic} & L'état suivant est-il entièrement déterminé par l'état courant et l'action ?
+  Si non : \en{stochastic}.\\
+\en{Episodic / sequential} & La qualité d'une action ne dépend-elle que de l'état perçu courant ? \en{Episodic} :
+  chaque décision est indépendante des précédentes. \en{Sequential} : elle influence les suivantes.\\
+\en{Static / dynamic} & Le monde reste-t-il le même pendant que l'agent décide ? Si non : \en{dynamic},
+  le temps de décision compte.\\
+\en{Discrete / continuous} & Y a-t-il un nombre limité de percepts et d'actions distincts ? \en{Continuous} :
+  états et actions à valeurs continues.\\
+\en{Known / unknown} & L'agent connaît-il les règles de l'environnement (\en{transition model} et récompenses
+  associées aux états) ?\\
+\midrule
+\en{Single agent / multiagent} & Caractéristique additionnelle (slide 55). \en{Multiagent} : plusieurs agents,
+  chacun avec sa propre mesure de performance.\\
+\bottomrule
+\end{tabularx}}
+\end{definition}
+
+\begin{exemple}[Tableau des slides 56 et 57]\label{c1:exemples}
+\leavevmode\par\smallskip
+\begin{center}\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Environnement} & \textbf{\en{Observable}} & \textbf{\en{Deterministic}} & \textbf{\en{Episodic}} & \textbf{\en{Static}} & \textbf{\en{Discrete}}\\
+\midrule
+\en{Chess (no clock)} & \en{Fully} & \en{Yes} & \en{No} & \en{Yes} & \en{Yes}\\
+\en{Poker} & \en{Partially} & \en{No} & \en{No} & \en{Yes} & \en{Yes}\\
+\en{Taxi driving} & \en{Partially} & \en{No} & \en{No} & \en{No} & \en{No}\\
+\en{Image analysis} & \en{Fully} & \en{Yes} & \en{Yes} & \en{Semi} & \en{No}\\
+\en{Part-picking robot} & \en{Partially} & \en{No} & \en{Yes} & \en{No} & \en{No}\\
+\bottomrule
+\end{tabular}
+\end{center}
+Lecture des \og\en{No}\fg{} : \en{stochastic}, \en{sequential}, \en{dynamic}, \en{continuous}, selon la colonne.
+Le taxi cumule tous les cas difficiles. Colonnes \en{known} et \en{multiagent} absentes du tableau.
+\og\en{Semi}\fg{} n'est pas défini dans les slides (hors cours, Russell et Norvig : le monde ne change pas pendant la
+décision, mais le score de l'agent baisse avec le temps passé ; d'où le \og\en{no clock}\fg{} des échecs).
+\end{exemple}
+
+\begin{remarque}[Le cas facile : celui du \en{search}, Lecture 2, slide 8]\label{c1:hypsearch}
+Les fiches C2 et C3 conçoivent des agents \en{goal-based} dans des environnements \textbf{\en{deterministic},
+\en{fully observable}, \en{discrete} et \en{known}} : l'agent peut calculer tout son plan à l'avance.
+\end{remarque}
+
+% ======================================================================
+\begin{examen}
+\textbf{Annale 2025 : aucune question sur ce chapitre} (ses 39 questions portent sur le papier, la formulation, le
+\en{search}, le \en{local search}, les CSP et les MDP). Le chapitre reste au programme : s'il tombe, ce sera en QCM
+ou Vrai/Faux de définition. Questions d'entraînement (rédigées pour cette fiche, pas tirées d'une annale) :
+\begin{enumerate}[leftmargin=*]
+  \item \en{A rational agent always obtains the best possible outcome.} \faux. Il choisit l'action d'utilité
+        \textbf{espérée} maximale avec l'information disponible ; le résultat peut être mauvais (\ref{c1:pasgagnant}).
+  \item \en{An agent that picks its action from the current percept only, with condition-action rules, is a\ldots}
+        \textbf{\en{simple reflex agent}} (\ref{c1:reflex}).
+  \item \en{Which agent keeps an internal state to track the part of the world it cannot see?}
+        \textbf{\en{Model-based reflex agent}} (\ref{c1:modele}) ; il n'a toujours pas de but.
+  \item \en{Which agent compares outcomes under uncertainty with expected utility?}
+        \textbf{\en{Utility-based agent}} (\ref{c1:tableau}).
+  \item Classer le poker. \en{Partially observable}, \en{stochastic}, \en{sequential}, \en{static}, \en{discrete}
+        (\ref{c1:exemples}). Et \en{taxi driving} : \en{partially observable}, \en{stochastic}, \en{sequential},
+        \en{dynamic}, \en{continuous}.
+  \item \en{In an episodic environment, each decision affects later ones.} \faux. C'est la définition de
+        \en{sequential} (\ref{c1:env}).
+  \item PEAS du taxi : \en{cameras, lidar, GPS} = \textbf{\en{sensors}} ; \en{steering, brakes, horn} =
+        \textbf{\en{actuators}} ; \en{safety, travel time} = \textbf{\en{performance measure}} (\ref{c1:taxi}).
+  \item \en{Uninformed search assumes an environment that is\ldots} \textbf{\en{deterministic, fully observable,
+        discrete, known}} (\ref{c1:hypsearch}).
+\end{enumerate}
+Variante probable : relier un problème à sa méthode (\ref{c1:methodes}), ex. emploi du temps sous contraintes
+$\to$ CSP.
+\end{examen}
+
+\begin{piege}
+\begin{itemize}
+  \item \textbf{\en{Performance measure} et \en{utility function}} : la première est un critère externe, la
+        seconde est interne à l'agent. L'agent \en{utility-based} n'est bon que si les deux sont en accord.
+  \item \textbf{\en{Agent function} et \en{agent program}} : la fonction $f$ est l'objet mathématique (elle porte sur
+        tout l'historique $\mathcal{P}^{*}$) ; le programme est son implémentation, qui tourne sur l'architecture.
+  \item \textbf{Réflexe ne veut pas dire sans état} : le \en{model-based reflex agent} a un état interne, mais
+        décide encore par règles \en{condition-action}, sans but.
+  \item \textbf{\en{Episodic} et \en{static} se confondent facilement} : \en{episodic} parle du lien entre les
+        décisions successives ; \en{static} parle de ce qui se passe \textbf{pendant} que l'agent réfléchit.
+  \item \textbf{\en{Learning agent}} : pas un cinquième type exclusif ; tout agent peut être rendu apprenant.
+\end{itemize}
+\end{piege}
+
+\begin{liens}
+\begin{itemize}
+  \item \textbf{Fiches C2 et C3 (\en{search})} : agent \en{goal-based} dans le cas \ref{c1:hypsearch}. La solution
+        est une suite d'actions calculée avant d'agir.
+  \item \textbf{Fiche C6 (MDP)} : environnement \en{stochastic}, on maximise une utilité espérée
+        (\ref{c1:utilite}) ; environnement \en{unknown} : \en{Q-learning}, un \en{learning agent} (\ref{c1:learning}).
+        Fiches C4 et C5 : les deux autres formulations de \ref{c1:methodes}.
+\end{itemize}
+\end{liens}
+
+\end{document}

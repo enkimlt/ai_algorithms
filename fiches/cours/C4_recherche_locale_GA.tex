@@ -1,0 +1,696 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+% Colonnes de tableau : texte au fer à gauche
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\begin{document}
+% Fiche dense : un peu moins d'espace autour des énoncés et des tableaux (réglage local à cette fiche)
+\setlength{\topsep}{4pt plus 2pt minus 1pt}
+\setlength{\multicolsep}{2pt plus 1pt}
+\fiche{C4}{Recherche locale et algorithmes génétiques}{Local search: hill climbing, simulated annealing, genetic algorithms}
+
+\textit{Sources : Lecture 4 « Local Search and GA », slides 1 à 76 (numéros de slide dans chaque énoncé). Annale 2025 :
+Q16 à Q24 (8 points sur 40).}
+
+% ======================================================================
+\section*{1. Local search : quand le chemin ne compte pas}
+
+\begin{definition}[Local search, recherche locale ; slides 5--8]\label{def:ls}
+Les algorithmes des fiches C2 et C3 explorent l'espace \emph{systématiquement} : ils gardent des chemins en mémoire, et
+le chemin trouvé \emph{est} la solution. Dans beaucoup de problèmes, le chemin vers le but est sans intérêt : seul
+l'état final compte. La \en{local search} est une méthode heuristique pour ces problèmes d'optimisation difficiles.
+\begin{itemize}
+  \item Pas d'historique du chemin. Chaque nœud est une \textbf{solution complète}.
+  \item \textbf{Un seul état courant} (\en{single current node}). On se déplace vers un de ses \textbf{voisins}
+        (\en{neighbors}), obtenus par une petite modification locale (\en{perturbation}).
+  \item On cherche le meilleur état selon une \textbf{fonction objectif} (\en{objective function}).
+  \item Amélioration itérative (\en{iterative improvement}) : on part d'une solution candidate et on l'améliore, jusqu'à
+        une solution jugée optimale ou jusqu'à la limite de temps.
+  \item \textbf{Exemple TSP} (slide 7) : état $s$ = ordre des villes (une tournée complète), $f(s)$ = distance totale.
+        On part d'une tournée quelconque ; à chaque itération, on retire une paire d'arêtes et on cherche une nouvelle
+        paire qui réduit $f(s)$ (fiche LAB3, TSP).
+\end{itemize}
+\end{definition}
+
+% À VÉRIFIER : slide 9, « Or aim is to find the lowest peak - a global minimum ». Il faut comprendre le point le plus
+% bas (R&N : « the lowest valley »). La fiche écrit « le point le plus bas ».
+\begin{definition}[State-space landscape, paysage de l'espace d'états ; slides 9--10]\label{def:paysage}
+Chaque état est une position (\en{location}) ; son altitude (\en{evaluation}) est la valeur de la objective function.
+On cherche le plus haut sommet, le \textbf{global maximum}, ou le point le plus bas, le \textbf{global minimum}, selon
+que l'on maximise ou minimise. Régions du paysage :
+\begin{itemize}
+  \item \textbf{Global maximum} : le meilleur état possible, de plus grande valeur de la objective function.
+  \item \textbf{Local maximum} : un sommet plus haut que chacun de ses voisins, mais plus bas que le global maximum.
+  \item \textbf{Plateau} : une zone plate du paysage. Deux sortes :
+        \textbf{flat local maximum}, plateau dont \emph{aucune} sortie ne monte (\en{no uphill exit exists}) ;
+        \textbf{shoulder} (épaulement), plateau d'où l'on peut encore progresser (\en{progress is possible}).
+  \item \textbf{Current state} : l'état où se trouve l'agent.
+\end{itemize}
+\end{definition}
+
+\begin{center}
+\begin{tikzpicture}[x=1.4cm,y=0.56cm,>=Stealth,font=\small]
+  \draw[->] (0,0) -- (10.9,0) node[below left]{\en{state space}};
+  \draw[->] (0,0) -- (0,5.3) node[right]{\en{objective function}};
+  \draw[very thick,red!75!black]
+    (0.3,0.5) .. controls (1.0,0.6) and (1.4,1.2) .. (1.8,2.0) -- (2.7,2.0)
+    .. controls (3.0,3.4) and (3.1,4.4) .. (3.4,4.4)
+    .. controls (3.8,4.4) and (4.0,0.4) .. (5.0,0.4)
+    .. controls (5.6,0.4) and (5.7,2.6) .. (6.1,2.6)
+    .. controls (6.5,2.6) and (6.6,0.9) .. (7.0,0.9)
+    .. controls (7.2,0.9) and (7.3,1.7) .. (7.6,1.7) -- (8.6,1.7)
+    .. controls (9.0,0.7) and (9.5,0.45) .. (10.1,0.4);
+  % global maximum
+  \fill (3.4,4.4) circle (2pt);
+  \node[right,blue!60!black] at (3.6,4.6) {\textbf{global maximum}};
+  % shoulder
+  \draw[line width=2pt,blue!70!black] (1.8,2.0) -- (2.7,2.0);
+  \draw[->,blue!70!black,thick] (2.78,2.05) -- (3.0,3.05);
+  \node[blue!60!black,right,align=left] at (0.1,3.55) {\textbf{shoulder}\\[-1pt]{\footnotesize plateau \emph{avec}}\\[-2pt]{\footnotesize sortie montante}};
+  \draw[blue!60!black,thin] (1.68,2.75) -- (2.25,2.12);
+  % local maximum
+  \fill (6.1,2.6) circle (2pt);
+  \node[above,blue!60!black] at (6.1,2.7) {\textbf{local maximum}};
+  % flat local maximum
+  \draw[line width=2pt,violet!80!black] (7.6,1.7) -- (8.6,1.7);
+  \node[violet!80!black,above right,align=left] at (7.3,1.85) {\textbf{« flat » local maximum}\\[-1pt]
+        {\footnotesize plateau \emph{sans} sortie montante}};
+  \draw[->,violet!80!black,thick] (7.52,1.6) -- (7.3,1.05);
+  \draw[->,violet!80!black,thick] (8.68,1.6) -- (8.95,1.0);
+  % current state
+  \path (5.0,0.4) .. controls (5.6,0.4) and (5.7,2.6) .. (6.1,2.6) coordinate[pos=0.5] (cur);
+  \fill (cur) circle (2pt);
+  \draw[thin] (cur) -- (cur |- 0,0) node[below,blue!60!black]{\en{current state}};
+  \draw[->,thick] ($(cur)+(0.03,0.15)$) -- ($(cur)+(0.14,0.85)$);
+\end{tikzpicture}
+
+{\small Paysage de la slide 9. Shoulder et flat local maximum sont tous deux des plateaux : seule la sortie les distingue.}
+\end{center}
+
+\begin{propriete}[Pourquoi la local search, et ses limites ; slides 6, 8, 11]\label{prop:ls}
+\textbf{Avantages} : \textbf{très peu de mémoire} (un état courant, pas d'arbre de recherche) ; trouve souvent de bonnes
+solutions dans des espaces d'états \textbf{énormes} ; fonctionne aussi dans les espaces \textbf{infinis (continus)} ;
+en général bien plus rapide que la recherche systématique ; \en{anytime} : interrompue à tout moment, elle rend quand
+même une solution valide.
+\textbf{Limites} : elle est \textbf{incomplète} et \textbf{sous-optimale}. Rien ne garantit de trouver une solution, ni
+la meilleure.
+\end{propriete}
+
+% ======================================================================
+\section*{2. Hill climbing}
+
+\begin{algorithme}[Hill climbing, slides 13--15]\label{alg:hc}
+Algorithme itératif qui se déplace sans cesse vers le \textbf{meilleur successeur} de l'état courant. Il s'arrête sur
+un sommet : un état dont aucun voisin n'a une valeur plus haute.
+« Start wherever. Repeat: move to the best neighboring state. If no neighbors better than current, quit. »
+\begin{pseudocode}
+function HILL-CLIMBING(problem) returns a state that is a local maximum
+  current $\leftarrow$ problem.INITIAL
+  while true do
+    neighbor $\leftarrow$ a highest-valued successor state of current
+    if VALUE(neighbor) $\le$ VALUE(current) then return current
+    current $\leftarrow$ neighbor
+\end{pseudocode}
+\begin{itemize}
+  \item Pas d'arbre de recherche : on ne mémorise que l'état courant et sa valeur. Aucune anticipation au-delà des
+        voisins immédiats : « like climbing Everest in thick fog with amnesia ».
+  \item Aussi appelé \textbf{greedy local search} : il prend un bon voisin sans penser à la suite, comme greedy
+        best-first search (fiche C3). Il progresse souvent vite. Le cours dit aussi \en{gradient ascent/descent}.
+  \item Le test est $\le$ : si le meilleur voisin est seulement \emph{égal}, on s'arrête. La version de base ne se
+        déplace donc pas sur un plateau.
+\end{itemize}
+\end{algorithme}
+
+\begin{propriete}[Drawbacks, slide 16]\label{prop:hcdraw}
+Trois défauts, plus une parade partielle.
+\begin{itemize}
+  \item \textbf{Local maxima.} Près d'un sommet local, hill climbing monte au sommet, puis reste bloqué.
+  \item \textbf{Plateaux.} Sur une zone plate (flat local maximum ou shoulder), la recherche peut se perdre.
+  \item \textbf{État initial.} « Depending on initial state, can get stuck in a local maximum. »
+  \item \textbf{Sideways moves.} Des déplacements latéraux aléatoires (accepter un voisin de même valeur) permettent
+        de sortir d'un \emph{shoulder}, mais \textbf{bouclent indéfiniment} sur un \emph{flat local maximum}.
+        \emph{Hors cours (R\&N)} : on limite donc le nombre de sideways moves consécutifs.
+\end{itemize}
+\end{propriete}
+
+\begin{exemple}[Hill climbing quiz, slide 20]\label{ex:quiz}
+Où arrive-t-on avec l'algorithme~\ref{alg:hc} ? (Les slides posent le quiz sans corrigé : réponses déduites du pseudo-code.)
+
+\noindent\begin{minipage}[c]{0.44\linewidth}
+\begin{tikzpicture}[x=0.95cm,y=0.42cm,>=Stealth,font=\small]
+  \draw[->] (0,0) -- (7.6,0);
+  \draw[->] (0,0) -- (0,5.6) node[right,font=\footnotesize]{\en{objective function}};
+  \foreach \x/\y in {1.3/1.2,1.8/2.5,4.1/0.9,5.8/4.8,6.9/1.2} \draw[thin] (\x,0) -- (\x,\y);
+  \draw[very thick,orange!85!black] (0.15,0.1) .. controls (0.8,0.1) and (1.0,0.4) .. (1.3,1.2) -- (1.8,2.5) -- (2.8,0.5)
+     .. controls (3.0,0.1) and (3.2,0.1) .. (3.4,0.1) .. controls (3.8,0.1) and (3.8,0.9) .. (4.1,0.9) -- (5.0,0.9)
+     .. controls (5.5,0.9) and (5.3,4.8) .. (5.8,4.8) .. controls (6.4,4.8) and (6.3,1.9) .. (6.9,1.2) -- (7.15,1.0);
+  \foreach \x/\l in {0.6/X,1.3/A,1.8/B,3.4/C,3.75/Y,4.1/D,5.8/E,6.9/Z}
+     {\draw (\x,0.12) -- (\x,-0.12); \node[below] at (\x,-0.1) {\l};}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.55\linewidth}
+\begin{itemize}
+  \item Départ \textbf{X} : on monte jusqu'à \textbf{B}, un local maximum. Bloqué.
+  \item Départ \textbf{Y} : on monte jusqu'à \textbf{D}, le début du plateau. Aucun voisin n'est strictement plus haut :
+        arrêt sur le shoulder. Avec des sideways moves, on pourrait le traverser et atteindre E.
+  \item Départ \textbf{Z} : on monte jusqu'à \textbf{E}, le global maximum.
+\end{itemize}
+\end{minipage}\par\smallskip
+\end{exemple}
+
+\begin{propriete}[Remèdes et variantes, slides 17 et 19]\label{prop:variantes}
+Pistes du cours quand l'algorithme ne progresse plus : revenir vers un nœud antérieur et partir dans une autre
+direction ; faire un grand saut ; avancer dans plusieurs directions à la fois. Variantes :
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lP{6.4cm}L@{}}
+\toprule
+\textbf{Variante} & \textbf{Définition du cours} & \textbf{Ce que ça change}\\
+\midrule
+\textbf{Stochastic} HC & \en{choose randomly from uphill moves} & un voisin montant tiré au hasard\\
+\textbf{First-choice} HC & \en{choose the first higher-valued neighbor} & le premier voisin meilleur, sans tout évaluer\\
+\textbf{Random-restart} HC & \en{conduct hill climbing multiple times} & départs aléatoires ; on garde le meilleur sommet\\
+\textbf{Local beam search} & \en{chooses the $k$ highest-valued neighbors} & garde $k$ états au lieu d'un (slide 76)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{propriete}
+
+\begin{propriete}[Avantages et inconvénients de hill climbing, slide 18]\label{prop:hcbilan}
+\textbf{Avantages} : simple à implémenter et à comprendre, peu de ressources (état courant et voisins) ; trouve vite des
+solutions quasi optimales sur de petits espaces (l'optimum global est possible) ; utile si l'espace est énorme, voire
+illimité.
+\textbf{Inconvénients} : \textbf{NOT complete} ; \textbf{NOT optimal} (peut rester bloqué dans un optimum local) ; dépend
+fortement d'une « bonne » initialisation, sensible à la solution initiale et au choix du coup suivant ; peut être
+inefficace sur de grands espaces.
+\end{propriete}
+
+% ======================================================================
+\section*{3. Simulated annealing (recuit simulé)}
+
+\begin{definition}[Idée, température, cooling schedule ; slides 22--23]\label{def:sa}
+\textbf{Idée} : échapper aux local maxima en autorisant quelques « mauvais » coups, tout en réduisant peu à peu leur
+taille et leur fréquence. C'est une variante de \en{stochastic hill climbing} où certains coups qui dégradent sont permis.
+Introduit par Kirkpatrick, Gelatt et Vecchi (1983), par analogie avec le recuit des métaux.
+\begin{itemize}
+  \item La \textbf{température} $T$ est haute au début, puis « refroidit » lentement. Quand $T$ est haute, l'algorithme
+        accepte souvent des solutions moins bonnes. Quand $T$ baisse, il devient plus sélectif.
+  \item Le \textbf{cooling schedule} donne $T$ en fonction du temps et règle la vitesse de décroissance. Le plus
+        courant est le \textbf{geometric cooling} : $T_{\text{new}} = \alpha\,T_{\text{old}}$ avec $0<\alpha<1$
+        ($\alpha$ : cooling factor constant). Autres schedules cités : \en{linear}, \en{logarithmic}, \en{adaptive}.
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Acceptance probability, pour une \emph{minimisation} ; slide 24]\label{def:accept}
+On tire un candidat et on pose $\Delta E = E_{\text{new}} - E_{\text{current}}$. Alors
+\[
+P(\text{accept}) =
+\begin{cases}
+1 & \text{si } \Delta E \le 0 \quad\text{(candidat meilleur ou égal : toujours accepté)}\\[1pt]
+e^{-\Delta E/T} & \text{si } \Delta E > 0 \quad\text{(candidat moins bon : accepté parfois).}
+\end{cases}
+\]
+En pratique : tirer $u \sim \mathcal{U}(0,1)$ et \textbf{accepter si $u < P(\text{accept})$}. Les meilleures solutions sont
+toujours acceptées. Les moins bonnes peuvent l'être : c'est ce qui permet de sortir des optima locaux.
+\textbf{High temperature $\to$ exploration. Low temperature $\to$ convergence.}
+\end{definition}
+
+\begin{exemple}[Raisonner sur $e^{-\Delta E/T}$ sans calculatrice ; calculs hors slides]\label{ex:exp}
+Seul le rapport $x=\Delta E/T$ compte. Repères : $e\approx 2{,}7$, donc $e^{-1}\approx 0{,}37$ ; pour $x$ petit, $e^{-x}\approx 1-x$.
+\begin{center}\small
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+$x=\Delta E/T$ & $0$ & $0{,}1$ & $0{,}5$ & $1$ & $2$ & $3$ & $5$ & $10$\\
+\midrule
+$P=e^{-x}$ & $1$ & $\approx 0{,}90$ & $\approx 0{,}61$ & $\approx 0{,}37$ & $\approx 0{,}14$ & $\approx 0{,}05$ & $\approx 0{,}007$ & $\approx 0{,}00005$\\
+lecture & toujours & 9 fois sur 10 & 3 sur 5 & 1 sur 3 & 1 sur 7 & 1 sur 20 & rare & jamais\\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item \textbf{$T$ double} : $x$ est divisé par 2, donc $P$ devient $\sqrt{P}$ (plus grand). Exemple : $0{,}37 \to 0{,}61$.
+  \item \textbf{$\Delta E$ double} : $x$ double, donc $P$ devient $P^2$ (plus petit). Exemple : $0{,}37 \to 0{,}14$.
+  \item $P$ \textbf{croît avec $T$} et \textbf{décroît avec $\Delta E$} : un petit recul est plus facilement accepté qu'un grand.
+  \item Limites : $T\to\infty$ donne $P\to 1$ (tout est accepté : marche aléatoire) ; $T\to 0$ donne $P\to 0$ (plus aucun
+        recul : on ne fait plus que monter, comme un hill climbing).
+\end{itemize}
+Application : $\Delta E=2$, $T=2$, donc $P=e^{-1}\approx 0{,}37$. Si on tire $u=0{,}30$, on accepte ($u<P$) ; si $u=0{,}50$,
+on refuse. Même $\Delta E$ avec $T=20$ : $P=e^{-0{,}1}\approx 0{,}90$. Avec $T=0{,}2$ : $P=e^{-10}\approx 0$.
+\end{exemple}
+
+\begin{algorithme}[Simulated annealing, pseudo-code de la slide 25]\label{alg:sa}
+Contrairement à hill climbing, le voisin est tiré \textbf{au hasard} (on n'évalue pas tout le voisinage) et un voisin
+moins bon peut être accepté. L'arrêt se fait quand le schedule atteint $T=0$.
+\begin{pseudocode}
+function SIMULATED-ANNEALING(problem, schedule) returns a solution state
+  current $\leftarrow$ problem.INITIAL
+  for t = 1 to $\infty$ do
+    T $\leftarrow$ schedule(t)
+    if T = 0 then return current
+    next $\leftarrow$ a randomly selected successor of current
+    $\Delta E$ $\leftarrow$ VALUE(current) - VALUE(next)
+    if $\Delta E$ > 0 then current $\leftarrow$ next
+    else current $\leftarrow$ next only with probability $e^{-\Delta E/T}$
+\end{pseudocode}
+\end{algorithme}
+
+% À VÉRIFIER : slide 25, pseudo-code SIMULATED-ANNEALING. Tel qu'imprimé : DeltaE <- VALUE(current) - VALUE(next),
+% "if DeltaE > 0 then current <- next", "else ... with probability e^{-DeltaE/T}". Dans la branche else, DeltaE <= 0,
+% donc e^{-DeltaE/T} >= 1 : tout coup serait accepté. L'encadré de la même slide dit "Move to it for sure if it has
+% higher value", ce qui contredit le test DeltaE > 0 avec DeltaE = current - next. Version cohérente en maximisation
+% (R&N 3e éd.) : DeltaE = VALUE(next) - VALUE(current), probabilité e^{DeltaE/T}. La slide 24 (minimisation) est cohérente.
+\begin{alerte}
+\textbf{Slide 25 : le pseudo-code n'est pas cohérent tel qu'il est imprimé.} Il pose
+$\Delta E = \textsc{Value}(current) - \textsc{Value}(next)$ et accepte à coup sûr si $\Delta E>0$, donc quand
+\emph{next} a une valeur \emph{plus basse}. L'encadré de la même slide dit pourtant « select random next ; move to it
+for sure if it has \emph{higher} value ; otherwise move to it with some probability ». Et dans la branche \texttt{else}, $\Delta E\le 0$ donne $e^{-\Delta E/T}\ge 1$ : tout serait accepté.
+Il y a une inversion de signe. Les deux écritures cohérentes :
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lLL@{}}
+\toprule
+ & \textbf{Minimisation} (slide 24, lab TSP) & \textbf{Maximisation} (phrases des slides 25--26 ; formule R\&N, hors cours)\\
+\midrule
+$\Delta E$ & $E_{\text{new}}-E_{\text{current}}$ (un coût, une énergie) & $\textsc{Value}(next)-\textsc{Value}(current)$\\
+Candidat meilleur & $\Delta E\le 0$ : accepté, $P=1$ & $\Delta E>0$ : accepté, $P=1$\\
+Candidat moins bon & $\Delta E>0$ : $P=e^{-\Delta E/T}$ & $\Delta E\le 0$ : $P=e^{\Delta E/T}$\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Dans les deux cas : \textbf{$P = e^{-|\Delta E|/T}$ pour un coup qui dégrade}, toujours entre 0 et 1. À l'examen, la
+définition~\ref{def:accept} (slide 24) fait foi.
+\end{alerte}
+
+\begin{propriete}[Garantie théorique et réalité, slide 27]\label{prop:sagarantie}
+Deux volets.
+\begin{itemize}
+  \item \textbf{Théorie.} Distribution stationnaire à température fixée : $p(x)\propto e^{E(x)/kT}$ (ici $E$ est la valeur à
+        \emph{maximiser} ; en minimisation on écrirait $e^{-E(x)/T}$). \textbf{Si $T$ décroît assez lentement,
+        l'algorithme converge vers l'état optimal.}
+  \item \textbf{Réalité.} « Sounds like magic, but reality is reality » : plus il faut de pas dégradants pour sortir d'un
+        optimum local, moins on a de chances de les faire tous d'affilée. Concevoir de meilleurs coups aide à mieux
+        explorer. \emph{Illustration} : trois reculs de suite à $P\approx 0{,}37$ chacun, c'est $0{,}37^3\approx 0{,}05$.
+  \item \textbf{Conséquence} (annale Q20) : avec un schedule réel, donc fini, \textbf{pas de garantie} d'optimum global.
+\end{itemize}
+\end{propriete}
+
+\begin{propriete}[Avantages, limites, applications ; slides 28--31]\label{prop:sabilan}
+\textbf{Avantages.} \en{Global exploration} : efficace sur les paysages accidentés à nombreux minima locaux, car
+l'acceptation probabiliste de coups dégradants permet d'en sortir. \en{Versatility} : problèmes discrets et continus.
+\en{Adaptability} : la température règle l'équilibre exploration / exploitation. \en{Noisy objective functions} : son
+caractère aléatoire convient aux objectifs bruités.
+\textbf{Limites.} \en{Uncertainty} : algorithme probabiliste, il faut parfois plusieurs exécutions pour atteindre de façon
+fiable le minimum global. \en{Sensitivity} : très sensible aux paramètres (cooling schedule, critère d'acceptation).
+\textbf{Applications.} Engineering design, resource allocation, scheduling, image processing, machine learning
+(clustering, hyperparamètres), procédés industriels.
+\textbf{Exemple TSP} (slide 28, problème NP-hard, 48 capitales des États-Unis) : état = tournée, $E$ = longueur
+(minimisation), candidat = tournée voisine tirée au hasard, acceptation par la définition~\ref{def:accept}.
+\end{propriete}
+
+% ======================================================================
+\section*{4. Genetic algorithms (algorithmes génétiques)}
+
+% À VÉRIFIER : slide 34, « Charles Darwin (1807-1882) » : Darwin est né en 1809. Dates non reprises dans la fiche.
+\begin{definition}[Genetic algorithm, slides 33--36 et 40]\label{def:ga}
+Le \en{genetic algorithm} (GA) est un \en{evolutionary algorithm} inspiré de la sélection naturelle de Darwin
+(« survival of the fittest »), introduit par John Holland (années 1960--1970). C'est un algorithme de recherche
+\textbf{randomisé} qui imite \textbf{selection, crossover et mutation} pour produire de bonnes solutions.
+\begin{itemize}
+  \item On part d'un ensemble de solutions, la \textbf{population}. Un état successeur est produit en
+        \textbf{combinant deux états parents}. Les enfants héritent des parents, avec quelques variations aléatoires.
+  \item Les meilleurs ont plus de chances de se reproduire. Les plus faibles gardent une chance, car ils peuvent
+        porter du matériel génétique utile. Au fil des générations, la fitness moyenne augmente.
+  \item Le GA travaille au niveau de la population, ne dépend que de la fitness (pas de la représentation), et sa
+        nature stochastique aide à sortir des optima locaux.
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Vocabulaire, slides 37--39]\label{def:vocab}
+Les termes du cours, puis le schéma de la slide 37 et la « métaphore évolutive » de la slide 39.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{multicols}{2}
+\begin{itemize}
+  \item \textbf{Population} : un ensemble de solutions possibles.
+  \item \textbf{Chromosome} (\textbf{individual}) : une solution possible.
+  \item \textbf{Gene} : une position du chromosome.
+  \item \textbf{Allele} : la valeur prise par un gène (schéma).
+  \item \textbf{Genotype} : les éléments du chromosome.
+  \item \textbf{Phenotype} : la valeur du génotype.
+  \item \textbf{Fitness function} : donne à chaque individu un score, sa proximité à l'optimum.
+  \item \textbf{Fitness value} : le score rendu par la fitness function.
+  \item \textbf{Encoding / decoding} : changer de forme (binaire, réel, permutation, entier).
+  \item \textbf{Generation} : une itération de l'algorithme.
+\end{itemize}
+\end{multicols}
+\end{minipage}
+
+\noindent\begin{minipage}[c]{0.40\linewidth}
+\centering
+\begin{tikzpicture}[x=0.46cm,y=0.56cm,font=\small]
+  \foreach \row/\bits [count=\r] in {A1/{1,0,0,1,1,0},A2/{0,0,1,1,1,0},A3/{0,1,0,1,0,0},A4/{0,1,1,0,0,1}} {
+    \node[left] at (0.45,-\r) {\row};
+    \foreach \b [count=\c] in \bits {\node[draw,minimum size=0.44cm,inner sep=0pt] at (\c,-\r) {\b};}
+  }
+  \draw[magenta,thick] (-1.25,-4.7) rectangle (6.85,-0.3);
+  \node[magenta,right] at (6.9,-4.2) {population};
+  \draw[green!50!black,very thick] (0.4,-2.42) rectangle (6.6,-1.58);
+  \node[green!50!black,right] at (6.9,-2) {chromosome};
+  \draw[red,very thick] (5.42,-1.42) rectangle (6.58,-0.58);
+  \node[red,right] at (6.9,-1) {gene};
+  \draw[->,blue,thick] (6,-0.8) to[bend right=20] (5.2,0.3);
+  \node[blue,left] at (5.25,0.3) {allele (ici 0)};
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.58\linewidth}
+\centering\small
+\begin{tabular}{@{}l@{\ }c@{\ }l@{}}
+\toprule
+\textbf{Natural evolution} & & \textbf{Problem solving}\\
+\midrule
+Individual & $\leftrightarrow$ & Possible solution\\
+Population & $\leftrightarrow$ & Set of possible solutions\\
+Chromosome & $\leftrightarrow$ & Coding of a possible solution\\
+Gene & $\leftrightarrow$ & Part of coding\\
+Fitness & $\leftrightarrow$ & Quality\\
+Crossover and mutation & $\leftrightarrow$ & Search operators\\
+Environment & $\leftrightarrow$ & Problem\\
+\bottomrule
+\end{tabular}
+\end{minipage}
+
+\smallskip
+\emph{Hors cours (sens usuel)} : génotype = la forme codée (la chaîne de bits), phénotype = la solution décodée
+(le contenu du sac, la tournée). Le decoding fait passer de l'un à l'autre.
+\end{definition}
+
+\begin{algorithme}[Les 5 étapes d'un GA, slides 41 et 73]\label{alg:ga}
+Le pseudo-code du cours, étape par étape.
+\begin{enumerate}[label=\arabic*.,leftmargin=1.6em]
+  \item \textbf{[Start] Initialization.} Créer une population aléatoire de $n$ chromosomes.
+  \item \textbf{[Fitness].} Évaluer la fitness de chaque chromosome.
+  \item \textbf{[New population].} Créer une nouvelle population en répétant :
+        \textbf{A. [Selection]} choisir des chromosomes parents selon leur fitness ;
+        \textbf{B. [Crossover]} avec une \en{crossover probability}, croiser les parents pour créer des enfants (\en{offspring}) ;
+        \textbf{C. [Mutation]} avec une \en{mutation probability}, muter certains enfants.
+  \item \textbf{[Replacement].} Choisir les individus de la génération suivante : stratégie de remplacement
+        (generational ou steady-state), en gardant les meilleurs (elitism) le cas échéant.
+  \item \textbf{[Termination].} Si la condition d'arrêt est remplie, s'arrêter et rendre la meilleure solution de la
+        population courante. Sinon, retourner à l'étape 2.
+\end{enumerate}
+\end{algorithme}
+
+\begin{exemple}[Une génération à la main, slide 53]\label{ex:canards}
+Population de 4 chromosomes de 7 bits, avec leur fitness : \texttt{0100100} (6), \texttt{1010100} (4),
+\texttt{0100101} (8), \texttt{0101000} (7). \textbf{Selection} : les deux plus aptes, \texttt{0100101} (8) et
+\texttt{0101000} (7). \textbf{Crossover} : les 4 premiers bits de \texttt{0101|000} et les 3 derniers de
+\texttt{0100|101} donnent l'enfant \texttt{0101101}. \textbf{Mutation} : le premier bit est inversé,
+\texttt{\underline{0}101101} $\to$ \texttt{\underline{1}101101}. \textbf{Replacement} : une nouvelle population est créée.
+\end{exemple}
+
+\begin{definition}[Encodages d'un chromosome, slides 42--50]\label{def:encodage}
+Le chromosome doit contenir l'information sur la solution qu'il représente. « Encoding is critical to the GA algorithm. »
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lP{6.2cm}L@{}}
+\toprule
+\textbf{Encoding} & \textbf{Chromosome} & \textbf{Exemple du cours}\\
+\midrule
+\textbf{Binary} & une chaîne de bits ; chaque bit code une caractéristique, ou la chaîne entière code un nombre &
+\textbf{Knapsack} : bit $i$ = 1 si l'objet $i$ est dans le sac. Slide 44 (capacité 9 kg) : \texttt{10100010} = pearls,
+crown, ring, soit $3+4+2=9$ kg pour 14~\$.\\
+\addlinespace[2pt]
+\textbf{Permutation} & une séquence ordonnée ; l'ordre fait la qualité &
+\textbf{TSP} : l'ordre de visite des villes. Aussi : job scheduling, vehicle routing.\\
+\addlinespace[2pt]
+\textbf{Value} & des réels ou des types plus complexes ; paramètres continus, là où le binaire ne suffit pas &
+\textbf{Poids d'un réseau de neurones} : chaque valeur est un poids. Aussi : robot control, portfolio.\\
+\addlinespace[2pt]
+\textbf{Tree} & un arbre d'objets (fonctions, commandes) ; structures hiérarchiques, longueur variable &
+\textbf{Trouver une fonction} à partir d'entrées/sorties : l'arbre $+(\ast(3,x),\,y)$ code $(3\ast x)+y$.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{definition}
+
+\begin{propriete}[Fitness function, slide 52]\label{prop:fitness}
+Elle est déterminante. Si la bonne réponse est connue, la fitness est une distance à cette réponse ; sinon, c'est un
+\emph{estimateur} de la valeur de la solution. Combiner plusieurs objectifs en une seule fonction numérique peut être
+difficile. « Evolution can only be as good as the fitness function. »
+\end{propriete}
+
+\begin{definition}[Selection, slides 55--60]\label{def:selection}
+Choisir, dans la génération courante, la population qui va se reproduire (\en{mating population}). La sélection
+favorise les plus forts, mais laisse aux plus faibles une chance de produire de bonnes solutions plus tard.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}P{2.25cm}P{7.3cm}L@{}}
+\toprule
+\textbf{Méthode} & \textbf{Principe} & \textbf{Avantage ($+$) et défaut ($-$)}\\
+\midrule
+\textbf{Greedy} & prendre les $n$ individus les plus aptes (« the easy way ») &
+$+$ simple. $-$ \textbf{perte de diversité}, blocage dans des local maxima\\
+\addlinespace[2pt]
+\textbf{Roulette wheel} & chaque parent reçoit une part de la roue \textbf{proportionnelle à sa fitness} ; on lance une
+bille ; on répète $n$ fois &
+$+$ laisse une chance aux faibles. $-$ si le meilleur occupe 90\,\% de la roue, les autres ne sont presque jamais choisis\\
+\addlinespace[2pt]
+\textbf{Rank} & la fitness est remplacée par le \textbf{rang} : 1 pour le pire, $n$ pour le meilleur ; la probabilité
+de sélection suit le rang &
+$+$ pas de biais extrême. $-$ convergence plus lente : les meilleurs se distinguent peu des autres\\
+\addlinespace[2pt]
+\textbf{Tournament} & tirer au hasard quelques individus (2 ou 3), garder le plus apte ; répéter &
+\emph{(le cours ne donne ni avantage ni défaut)}\\
+\addlinespace[2pt]
+\textbf{Steady-state} & seule une petite partie de la population est remplacée : les pires, par les enfants des
+meilleurs & $+$ conserve l'essentiel de la population\\
+\addlinespace[2pt]
+\textbf{Elitism} & recopier le ou les meilleurs chromosomes dans la nouvelle population &
+$+$ on ne perd jamais la meilleure solution ; peut accélérer fortement le GA. $-$ pas une sélection à elle seule : se
+combine aux autres\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\textbf{Exemple.} Fitness 6, 4, 8, 7 (total 25). Roulette : parts de $24\,\%$, $16\,\%$, $32\,\%$, $28\,\%$.
+Rank : rangs 2, 1, 4, 3 (total 10), soit $20\,\%$, $10\,\%$, $40\,\%$, $30\,\%$ si l'on fait une roulette sur les rangs.
+\end{definition}
+
+% À VÉRIFIER : slide 63, petite image « Multi-point crossover » (parents 101011 et 110110, enfants 100110 et 111011).
+% Les cases surlignées suggèrent un échange du segment central (bits 3-4), qui donnerait 100111 et 111010 ; les enfants
+% affichés correspondent à une coupe unique après le bit 2. Image non reprise dans la fiche. Les quatre exemples en
+% texte de la slide (single-point, two-point, uniform, arithmetic) sont cohérents (script de vérification).
+\begin{definition}[Crossover, slides 63 et 65--67]\label{def:crossover}
+Opérateur génétique qui \textbf{combine l'information génétique de deux parents} pour produire un ou plusieurs enfants.
+But : reproduire de meilleures solutions à chaque génération. Exemples binaires de la slide 63 (vérifiés) :
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lP{8.3cm}L@{}}
+\toprule
+\textbf{Type} & \textbf{Exemple de la slide} & \textbf{Règle}\\
+\midrule
+\textbf{Single-point} & \texttt{11001|011} + \texttt{11011|111} $\to$ \texttt{11001111} + \texttt{11011011} &
+un point de coupe ; échange des queues\\
+\textbf{Two-point} & \texttt{11|0010|11} + \texttt{11|0111|11} $\to$ \texttt{11011111} + \texttt{11001011} &
+deux coupes ; échange du milieu\\
+\textbf{Uniform} & \texttt{11001011} + \texttt{11011101} $\to$ \texttt{11011111} + \texttt{11001001} &
+gène par gène, au hasard\\
+\textbf{Arithmetic} & \texttt{11001011} + \texttt{11011111} $\to$ \texttt{11001011} (AND) &
+opération entre les parents (ici ET)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\begin{itemize}
+  \item Two-point : ici les enfants sont les deux parents échangés, car les parents ne diffèrent qu'aux bits 4 et 6,
+        tous deux dans le segment échangé. Le crossover seul ne crée pas toujours du nouveau.
+        Uniform : chaque gène vient d'un des parents avec une probabilité fixée (souvent 50\,\%) ; ici l'enfant 1
+        prend les bits 2, 3, 7, 8 du parent 1 et les autres du parent 2.
+  \item \textbf{Permutation encoding} (slide 65) : on copie le début du parent 1 jusqu'au point de coupe, puis on
+        parcourt le parent 2 et on ajoute, dans l'ordre, les éléments manquants :
+        $(1\,2\,3\,4\,5\,|\,6\,7\,8) + (4\,5\,3\,6\,8\,2\,7\,1) \to (1\,2\,3\,4\,5\,6\,8\,7)$. Un échange brut des queues
+        donnerait des villes en double.
+  \item \textbf{Value encoding} : tous les crossovers du binaire s'appliquent.
+        \textbf{Tree encoding} : on échange deux liens, donc deux sous-arbres :
+        $(3\ast x)+y$ et $3-(9/z)$ donnent $z+y$ et $3-(9/(3\ast x))$.
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Mutation, slides 64--67]\label{def:mutation}
+Opérateur génétique qui introduit de \textbf{petites perturbations aléatoires} dans un individu. \textbf{Rôle principal :
+maintenir la diversité génétique} et introduire de nouvelles structures, en modifiant parfois la valeur d'un ou
+plusieurs gènes. « Mutation can prevent problems with local optima! » Elle dépend de l'encodage :
+\begin{itemize}
+  \item \textbf{Binary} : inversion d'un bit (\en{bit inversion}), \texttt{1\underline{1}001001} $\to$ \texttt{1\underline{0}001001}.
+  \item \textbf{Permutation} : \en{order changing}, deux éléments sont échangés,
+        $(1\,\mathbf{2}\,3\,4\,5\,6\,\mathbf{8}\,7) \to (1\,\mathbf{8}\,3\,4\,5\,6\,\mathbf{2}\,7)$.
+  \item \textbf{Value} : réels, ajouter ou retrancher une petite valeur,
+        $(1{,}29\ \ 5{,}68\ \ \mathbf{2{,}86}\ \ \mathbf{4{,}11}) \to (1{,}29\ \ 5{,}68\ \ \mathbf{2{,}73}\ \ \mathbf{4{,}22})$ ;
+        symboles, avancer d'une place, (A \textbf{F} D E H) $\to$ (A \textbf{G} D E H) ; directions, tourner dans le sens horaire.
+  \item \textbf{Tree} : changer un nœud, $(3\ast x)+y \to (3\ast x)+9$, en respectant le nombre d'enfants de chaque nœud.
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Replacement et termination, slides 70 et 72]\label{def:remplacement}
+\textbf{Replacement} : les nouveaux individus entrent dans la population et remplacent éventuellement des anciens. Le
+choix influe fortement sur la diversité génétique et la convergence. Stratégies :
+\textbf{generational} (toute la population est remplacée par les enfants) ;
+\textbf{steady-state} (seule une partie est remplacée, on garde en général les meilleurs de la génération précédente) ;
+\textbf{elitism} (quelques meilleurs individus sont conservés) ; on peut remplacer \{worst, best, parent, random, most
+similar\}.
+\textbf{Termination} : on répète les étapes 2 à 4 pendant un nombre fixé de générations, ou jusqu'à un critère d'arrêt
+(solution suffisamment bonne trouvée).
+\end{definition}
+
+\begin{propriete}[Avantages, inconvénients, applications ; slides 74--75]\label{prop:gabilan}
+\textbf{Avantages} : gère des fitness functions complexes (linéaires ou non, continues ou discontinues, bruitées) ;
+\en{parallelism} ; moins de risque de rester bloqué dans un extremum local que d'autres méthodes d'optimisation ;
+relativement facile à implémenter, mais choisir un encoding et une fitness function peut être difficile.
+\textbf{Inconvénients} : \textbf{computational time} ; \textbf{no guarantee on a solution} ; \textbf{strong dependence on
+parameters}.
+\textbf{Applications} : machine learning (feature selection, poids de réseaux de neurones, hyperparamètres),
+télécommunications, jeux, robotique, vehicle routing, engineering design, finance.
+\end{propriete}
+
+\begin{remarque}[Autres algorithmes cités, slide 76]\label{rem:autres}
+\textbf{Local beam search} : garde $k$ états au lieu d'un seul. \textbf{Stochastic beam search} et \textbf{tabu search} :
+seulement nommés. \emph{Hors cours} : le premier tire les $k$ survivants au hasard selon leur valeur ; le second
+interdit de revenir sur les états visités récemment.
+\end{remarque}
+
+% ======================================================================
+\section*{5. Tableau comparatif}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}P{3.5cm}P{2.3cm}LLL@{}}
+\toprule
+ & \textbf{Hill climbing} & \textbf{Random-restart HC} & \textbf{Simulated annealing} & \textbf{Genetic algorithm}\\
+\midrule
+\textbf{États en mémoire} & 1 & 1 (plus le meilleur sommet trouvé) & 1 & une population de $n$\\
+\addlinespace[1pt]
+\textbf{Coup choisi} & meilleur voisin & meilleur voisin, puis redémarrage & un voisin tiré au hasard & selection, crossover, mutation\\
+\addlinespace[1pt]
+\textbf{Coups moins bons ?} & non & non & oui, avec probabilité $e^{-\Delta E/T}$ & indirectement : les faibles gardent une chance\\
+\addlinespace[1pt]
+\textbf{Sort d'un optimum local ?} & non & oui, en redémarrant & oui, si $T$ est assez haute & souvent (mutation, diversité)\\
+\addlinespace[1pt]
+\textbf{Optimum garanti ?} & non & en temps infini seulement (Q18) & si $T$ décroît assez lentement seulement (Q20) & non\\
+\addlinespace[1pt]
+\textbf{Paramètres} & voisinage, état initial & nombre de redémarrages & $T$ initiale, cooling schedule ($\alpha$) &
+taille $n$, encoding, fitness, sélection, probabilités de crossover et de mutation\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ======================================================================
+\begin{examen}[fontupper=\small]
+\textbf{Annale 2025, Part 4 « Local Search » : Q16 à Q24, 8 points sur 40.} Réponses du corrigé officiel.
+\begin{itemize}
+  \item \textbf{Q16} (QCM) \emph{Main drawback of basic hill climbing?} \textbf{A : it often gets stuck in local optima}
+        (propriétés~\ref{prop:hcdraw}). Il consomme très peu de mémoire et n'exige pas d'heuristique parfaite.
+  \item \textbf{Q17} (trèfle : plusieurs cases possibles) \emph{Standard operators of GA?} \textbf{Crossover, Mutation,
+        Selection} (définition~\ref{def:ga}). Pas gradient descent, pas backtracking.
+  \item \textbf{Q18} (V/F) \emph{Random-restart hill climbing is optimal when given an infinite amount of time.} \vrai :
+        il finit par redémarrer depuis un état initial qui mène au global optimum.
+  \item \textbf{Q19} (tracé, 1,5 pt) \emph{A starting point that would lead to a suboptimal solution?} Méthode ci-dessous.
+  \item \textbf{Q20} (V/F) \emph{Simulated annealing ensures that you will always reach a global optimum.} \faux :
+        la convergence n'est garantie qu'avec un refroidissement infiniment lent (propriétés~\ref{prop:sagarantie}).
+  \item \textbf{Q21} (QCM) \emph{Crucial component for evaluating the suitability of individuals?} \textbf{B : fitness
+        function} (définition~\ref{def:vocab}). L'encoding est la représentation ; crossover et mutation créent des enfants.
+  \item \textbf{Q22} (QCM) \emph{Primary purpose of crossover?} \textbf{C : create offspring with traits from both parents}
+        (définition~\ref{def:crossover}). « Random changes » = mutation ; « select » = selection ; « evaluate » = fitness.
+  \item \textbf{Q23} (QCM) \emph{Main advantage of GA?} \textbf{C : robustness and versatility}. Par élimination
+        (propriétés~\ref{prop:gabilan}) : pas d'optimum garanti, calcul coûteux, donc ni rapide ni économe.
+  \item \textbf{Q24} (réponse courte et dessin, 1,5 pt) \emph{Difference between a shoulder and a « flat » local maximum?}
+        Deux \textbf{plateaux} ; la différence est la \textbf{sortie}. Shoulder : on peut encore monter par au moins une
+        extrémité (\en{uphill exit}). Flat local maximum : \textbf{aucune sortie montante}, tous les voisins sont égaux
+        ou plus bas. Dessin : la figure de la section 1 (un palier suivi d'une montée, un palier entre deux descentes).
+\end{itemize}
+
+\textbf{Q18 Vrai, Q20 Faux : la différence.} Q18 énonce elle-même l'hypothèse limite (« infinite amount of time ») : sous
+cette hypothèse, la garantie existe. Q20 dit « always », sans condition : or la garantie de SA exige un refroidissement
+assez lent, ce qu'aucun schedule réel n'assure. Règle : « toujours » ou « garantit » \emph{sans} la condition, c'est
+Faux ; la même phrase \emph{avec} la condition limite est Vraie. Ainsi « SA converges to the optimal state if $T$
+decreases slowly enough » est Vrai (slide 27), et « hill climbing is optimal » est Faux (slide 18).
+
+\smallskip
+\textbf{Q19, méthode : le bassin d'attraction.} Depuis un point, hill climbing suit la pente montante jusqu'au
+\textbf{premier sommet rencontré}, puis s'arrête. Chaque sommet a donc son bassin : l'intervalle entre les deux creux
+qui l'entourent. Le départ mène à une solution \textbf{sous-optimale} s'il est dans le bassin d'un sommet qui n'est pas
+le global maximum. Marche à suivre : repérer le global maximum, puis les deux creux qui l'encadrent ; tout point
+\emph{en dehors} de cet intervalle convient. Tracer un trait vertical du point choisi jusqu'à l'axe.
+Si la courbe n'a \textbf{qu'un seul sommet}, tout départ y mène : écrire \textbf{« Not possible »}.
+
+\begin{center}
+\begin{tikzpicture}[x=1.05cm,y=0.6cm,>=Stealth,font=\footnotesize]
+  \node at (-0.5,1.8) {(a)};
+  \draw[->] (0,0) -- (7.3,0);
+  \draw[line width=3pt,red!65] (0,0) -- (1.35,0);
+  \draw[line width=3pt,green!50!black] (1.35,0) -- (3.0,0);
+  \draw[line width=3pt,red!65] (3.0,0) -- (6.9,0);
+  \foreach \x/\y in {1.35/0.95,3.0/2.15,5.5/0.9} \draw[dashed,gray] (\x,0) -- (\x,\y);
+  \draw[thick] (0,0) .. controls (0.3,1.0) and (0.5,1.8) .. (0.75,1.8)
+     .. controls (1.0,1.8) and (1.1,0.95) .. (1.35,0.95)
+     .. controls (1.6,0.95) and (1.8,3.2) .. (2.1,3.2)
+     .. controls (2.4,3.2) and (2.6,2.15) .. (3.0,2.15)
+     .. controls (3.4,2.15) and (3.6,2.6) .. (4.0,2.6)
+     .. controls (4.5,2.6) and (5.0,0.9) .. (5.5,0.9)
+     .. controls (5.7,0.9) and (5.9,1.4) .. (6.1,1.4)
+     .. controls (6.4,1.4) and (6.6,0.8) .. (6.9,0.3);
+  \fill (2.1,3.2) circle (1.6pt) node[above]{global max};
+  \foreach \x/\y in {0.75/1.8,4.0/2.6,6.1/1.4} \fill[red!70!black] (\x,\y) circle (1.6pt);
+  \node[red!70!black,above left] at (4.0,2.62) {local max};
+  \path (4.0,2.6) .. controls (4.5,2.6) and (5.0,0.9) .. (5.5,0.9) coordinate[pos=0.45] (s);
+  \draw[blue,very thick] (s) -- (s |- 0,0);
+  \fill[blue] (s) circle (1.6pt);
+  \draw[->,blue,thick] ($(s)+(0.14,0.28)$) to[bend right=14] (4.35,2.8);
+  \node[blue,right] at (s |- 0,0.38) {départ};
+  \node[red!70!black,below] at (0.65,-0.05) {sous-opt.};
+  \node[green!40!black,below] at (2.15,-0.05) {optimal};
+  \node[red!70!black,below] at (4.95,-0.05) {sous-optimal};
+  \begin{scope}[xshift=9.0cm]
+    \node at (-0.5,1.8) {(b)};
+    \draw[->] (0,0) -- (4.2,0);
+    \draw[thick] (0.1,0) parabola bend (2.0,3.0) (3.9,0);
+    \fill (2.0,3.0) circle (1.6pt) node[above]{global max};
+    \node[red!70!black] at (2.0,1.2) {\textbf{Not possible}};
+  \end{scope}
+\end{tikzpicture}
+
+(a) Rouge : départs menant à un local maximum (tous acceptés). Vert : bassin du global maximum. Éviter les creux. (b) Un seul sommet.
+\end{center}
+
+\textbf{Variantes probables.}
+« Starting from X, where do you end up? » sur une courbe (exemple~\ref{ex:quiz}).
+Vrai/Faux sur les garanties de HC, SA, GA.
+Effet de $T$ ou de $\Delta E$ sur la probabilité d'acceptation, sans calculatrice (exemple~\ref{ex:exp}).
+Associer un opérateur à son rôle : selection (choisir les parents), crossover (combiner), mutation (diversité), fitness
+(évaluer), elitism (garder le meilleur).
+Pourquoi la greedy selection échoue ; défaut de la roulette.
+Appliquer un crossover ou une mutation à deux chaînes (définitions~\ref{def:crossover} et~\ref{def:mutation}).
+\end{examen}
+
+\begin{piege}[fontupper=\small]
+\begin{itemize}
+  \item \textbf{Signe de $\Delta E$.} En minimisation, « moins bon » veut dire $\Delta E>0$ et $P=e^{-\Delta E/T}$. Une
+        probabilité supérieure à 1 signale une erreur de signe. Le pseudo-code de la slide 25 contient cette inversion.
+  \item \textbf{Uphill / downhill.} Slide 22 (maximisation) : les « mauvais » coups sont \en{downhill}. Slide 29
+        (minimisation) : ce sont les coups \en{uphill}. Regarder d'abord si on maximise ou si on minimise.
+  \item \textbf{Shoulder $\neq$ flat local maximum.} Deux plateaux ; seul le shoulder a une sortie montante.
+        Les sideways moves sauvent sur un shoulder et bouclent sur un flat local maximum.
+  \item \textbf{Hill climbing de base s'arrête sur tout plateau} (test $\le$ du pseudo-code), shoulder compris.
+  \item \textbf{SA ne prend pas le meilleur voisin} : il en tire un au hasard. Il accepte \emph{toujours} un voisin meilleur.
+  \item \textbf{Mutation $\neq$ crossover.} Crossover : combiner deux parents. Mutation : petite modification aléatoire
+        d'un seul individu, pour la diversité.
+  \item \textbf{Greedy selection $\neq$ elitism.} Greedy ne garde que les $n$ meilleurs comme parents (perte de diversité).
+        Elitism recopie seulement le ou les meilleurs, en plus d'une autre méthode.
+  \item \textbf{Rank selection} : le pire a le rang 1, le meilleur le rang $n$ (pas l'inverse).
+  \item \textbf{Garanties} : HC n'est ni complet ni optimal ; random-restart n'est optimal qu'en temps infini ; SA
+        seulement avec un refroidissement assez lent ; GA jamais (et il est coûteux en calcul).
+\end{itemize}
+\end{piege}
+
+\begin{liens}[fontupper=\small]
+\begin{itemize}
+  \item \textbf{Fiche C3, greedy best-first search} : même logique gloutonne que HC, mais avec une frontier et un chemin.
+  \item \textbf{Fiche C5, min-conflicts} : une local search pour les CSP (annale Q27) : affectation complète, puis réparation.
+  \item \textbf{Fiche LAB3, TSP} : HC, SA et GA sur le même problème (permutation encoding, longueur à minimiser).
+  \item \textbf{Fiche C6, Q-learning} : même compromis exploration / exploitation que la température de SA.
+  \item \textbf{Fiche P1, Tree of Thoughts} : garder les meilleurs états à chaque étape, c'est l'idée de beam search.
+\end{itemize}
+\end{liens}
+
+\end{document}

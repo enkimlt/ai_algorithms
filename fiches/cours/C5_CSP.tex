@@ -1,0 +1,653 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+
+% ---------- Macros locales à la fiche C5 ----------
+\colorlet{cspR}{red!80!black}
+\colorlet{cspG}{green!45!black}
+\colorlet{cspB}{blue!80!black}
+\colorlet{cspgris}{black!22}
+\colorlet{cspko}{red!65!black}
+\newcommand{\cR}{\textcolor{cspR}{R}}
+\newcommand{\cG}{\textcolor{cspG}{G}}
+\newcommand{\cB}{\textcolor{cspB}{B}}
+\newcommand{\vide}{\textcolor{cspko}{$\varnothing$}}
+\newcommand{\arc}[2]{#1\,{\to}\,#2}
+% Saut de page conseillé s'il reste moins de #1 sur la page (évite un titre d'énoncé séparé de son tableau)
+\newcommand{\besoin}[1]{\par\vskip 0pt plus #1\penalty-200\vskip 0pt plus -#1\relax}
+% Échiquier 4x4 : #1..#4 = colonne de la reine des lignes 1..4, #5 = légende
+\newcommand{\board}[5]{%
+\begin{tikzpicture}[scale=0.36,baseline=(current bounding box.center)]
+  \foreach \r in {1,...,4} {\foreach \c in {1,...,4} {
+    \pgfmathtruncatemacro\s{mod(\r+\c,2)}
+    \ifnum\s=1 \fill[cspgris] (\c-1,-\r) rectangle (\c,-\r+1);\fi}}
+  \draw (0,-4) rectangle (4,0);
+  \foreach \c [count=\r] in {#1,#2,#3,#4} {\node at (\c-0.5,-\r+0.5) {\scriptsize\bfseries Q};}
+  \foreach \r in {1,...,4} {\node[left] at (0,-\r+0.5) {\tiny $x_\r$};}
+  \node[below] at (2,-4) {\scriptsize #5};
+\end{tikzpicture}}
+
+\begin{document}
+\fiche{C5}{Problèmes de satisfaction de contraintes}{Constraint Satisfaction Problems, CSP}
+
+{\itshape Source : Lecture 6 «~Constraint Satisfaction Problems~», slides 4 à 79.
+Annale 2025 : Q25 à Q32 (9 points sur 40). Les déroulés de cette fiche ont été refaits par script.}
+
+% =====================================================================
+\section*{1. Identification, définition d'un CSP, exemples}
+
+\begin{definition}[\en{Planning} vs \en{identification}]\label{def:ident}
+Les fiches C2 à C4 traitaient du \en{planning} : on cherche une \textbf{suite d'actions}. C'est le chemin qui
+compte ; les chemins ont des coûts et des profondeurs ; les heuristiques sont propres au problème.
+Un problème d'\en{identification} cherche une \textbf{affectation de valeurs à des variables}. C'est le but lui-même
+qui compte, pas le chemin ; tous les chemins sont à la même profondeur (pour certaines formulations).
+Les CSP en sont une classe spécialisée.
+\end{definition}
+
+\begin{definition}[CSP]\label{def:csp}
+Un \en{constraint satisfaction problem} (problème de satisfaction de contraintes) est défini par :
+\begin{itemize}
+  \item un ensemble fini de \textbf{variables} $X_1,\dots,X_n$ ;
+  \item pour chaque variable, un \textbf{domaine} $D_i$ non vide de valeurs possibles ;
+  \item un ensemble de \textbf{contraintes} $C_j$ : chacune porte sur un sous-ensemble de variables et dit quelles
+        combinaisons de valeurs sont autorisées (ex. $X_1 \neq X_2$).
+\end{itemize}
+L'\textbf{état} est une affectation de valeurs aux variables. Le \textbf{goal test} est l'ensemble des contraintes.
+Une \textbf{solution} est une affectation où toutes les variables ont une valeur et toutes les contraintes sont
+satisfaites. Dans un \en{search problem} standard, l'état est une «~boîte noire~» (une structure quelconque qui
+supporte goal test, coût et successeurs). Un CSP est un cas particulier où l'état a une structure connue : cela
+permet des algorithmes généraux plus puissants que la search standard.
+
+Une contrainte est \textbf{implicite} quand on donne une formule ($WA \neq NT$), \textbf{explicite} quand on liste
+les tuples autorisés ($(WA,NT) \in \{(red,green),(red,blue),\dots\}$).
+\end{definition}
+
+\begin{exemple}[\en{Map coloring} : l'Australie]\label{ex:australie}
+Colorier les 7 régions en rouge, vert ou bleu sans que deux régions voisines aient la même couleur.\par
+\noindent\begin{minipage}[t]{0.70\linewidth}\vspace{0pt}
+\begin{itemize}
+  \item Variables : $WA, NT, Q, NSW, V, SA, T$.
+  \item Domaines : $D_i = \{red, green, blue\}$.
+  \item Contraintes : deux régions adjacentes ont des couleurs différentes. Il y en a 9 :
+        $WA{\neq}NT$, $WA{\neq}SA$, $NT{\neq}SA$, $NT{\neq}Q$, $SA{\neq}Q$, $SA{\neq}NSW$, $SA{\neq}V$, $Q{\neq}NSW$, $NSW{\neq}V$.
+  \item Une solution (slide 9) : $WA{=}red$, $NT{=}green$, $Q{=}red$, $NSW{=}green$, $V{=}red$, $SA{=}blue$, $T{=}green$.
+\end{itemize}
+À droite, le \en{constraint graph} (\ref{def:graph}). $SA$ touche 5 régions. $T$ (Tasmanie) est isolée :
+toute couleur lui convient.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.28\linewidth}\vspace{0pt}\centering
+\begin{tikzpicture}[v/.style={draw,circle,inner sep=0.5pt,minimum size=6.4mm,font=\scriptsize},scale=0.92]
+  \node[v] (WA) at (0,0) {WA};   \node[v] (NT) at (1.3,0.95) {NT};
+  \node[v] (SA) at (1.45,-0.35) {SA}; \node[v] (Q) at (2.75,0.75) {Q};
+  \node[v] (NSW) at (3.1,-0.55) {NSW}; \node[v] (V) at (2.3,-1.4) {V};
+  \node[v] (T) at (3.5,-1.5) {T};
+  \draw (WA)--(NT) (WA)--(SA) (NT)--(SA) (NT)--(Q) (SA)--(Q) (SA)--(NSW) (SA)--(V) (Q)--(NSW) (NSW)--(V);
+\end{tikzpicture}
+\end{minipage}
+\end{exemple}
+
+\begin{exemple}[N-queens : deux formulations]\label{ex:nqueens}
+Placer $N$ reines sur un échiquier $N \times N$ sans qu'aucune n'en attaque une autre.
+\begin{itemize}
+  \item \textbf{Formulation 1.} Une variable $X_{ij} \in \{0,1\}$ par case ($N^2$ variables). Contraintes :
+        pour tous $i,j,k$, les couples $(X_{ij},X_{ik})$ (même ligne), $(X_{ij},X_{kj})$ (même colonne),
+        $(X_{ij},X_{i+k,j+k})$ et $(X_{ij},X_{i+k,j-k})$ (diagonales) sont dans $\{(0,0),(0,1),(1,0)\}$ :
+        jamais deux 1. Il faut ajouter $\sum_{i,j} X_{ij} = N$, sinon l'échiquier vide est une solution.
+  \item \textbf{Formulation 2.} Une variable $Q_k$ par ligne (la reine $k$), de domaine $\{1,\dots,N\}$ (sa colonne).
+        Contrainte implicite : pour tous $i,j$, \en{non-threatening}$(Q_i,Q_j)$. Explicite :
+        $(Q_1,Q_2) \in \{(1,3),(1,4),\dots\}$.
+\end{itemize}
+La formulation 2 a moins de variables et «~une reine par ligne~» y est acquis d'office. Pour $N=4$ :
+$2^{16}$ affectations complètes contre $4^4 = 256$ (formule $d^n$ de~\ref{prop:varietes}).
+\end{exemple}
+
+\begin{exemple}[Sudoku]\label{ex:sudoku}
+Variables : les 81 cases ($A1$ à $I9$, lignes $A$ à $I$, colonnes 1 à 9). Domaines : $D_i = \{1,\dots,9\}$.
+Contraintes : un \en{AllDiff} à 9 variables par colonne ($\mathit{AllDiff}(A1,B1,\dots,I1)$), par ligne
+($\mathit{AllDiff}(A1,A2,\dots,A9)$) et par région $3\times 3$ ($\mathit{AllDiff}(G7,G8,G9,H7,\dots,I9)$) : 27 contraintes.
+\end{exemple}
+
+\begin{remarque}[Pourquoi formuler en CSP]\label{rem:interet}
+Représentation standard (des variables qui prennent des valeurs). Le goal test, la fonction successeur et les
+heuristiques sont \textbf{génériques} (aucune expertise du domaine) : un même solveur sert à tous les problèmes
+(\en{scheduling}, \en{timetabling}, \en{assignment}\dots). La formulation dit ce qu'est une solution ; on choisit
+ensuite la méthode (backtracking avec filtrage, ou local search).
+\end{remarque}
+
+% =====================================================================
+\section*{2. Constraint graph, variétés de CSP et de contraintes}
+
+\begin{definition}[\en{Constraint graph}, \en{binary CSP}]\label{def:graph}
+Le \en{constraint graph} (graphe de contraintes) a pour \textbf{nœuds les variables} et pour \textbf{arcs les
+contraintes}. Un \en{binary CSP} est un CSP dont chaque contrainte porte sur au plus deux variables (on dit aussi
+\en{pairwise}). Les algorithmes généraux utilisent la structure du graphe pour accélérer la recherche.
+Le graphe n'est pas orienté : une arête par paire de variables liées, même si deux contraintes portent sur la paire.
+\end{definition}
+
+\begin{propriete}[Variétés de variables]\label{prop:varietes}
+Le cours distingue trois cas (slide 16).
+\begin{itemize}
+  \item \textbf{Variables discrètes, domaines finis.} Avec $n$ variables et des domaines de taille $d$, il y a
+        $\bigO(d^n)$ affectations complètes. Exemples : CSP booléens (\en{Boolean satisfiability}, NP-complet), map coloring.
+  \item \textbf{Variables discrètes, domaines infinis} (entiers, chaînes). Exemple : \en{job scheduling}, les variables
+        sont les dates de début et de fin. On ne peut plus énumérer : il faut un \en{constraint language}
+        ($\mathit{StartJob}_1 + 5 \le \mathit{StartJob}_3$).
+  \item \textbf{Variables continues.} Exemple : horaires d'observation du télescope Hubble. Les contraintes linéaires
+        se résolvent en temps polynomial par \en{linear programming} (non traité dans le cours).
+\end{itemize}
+\end{propriete}
+
+\begin{definition}[Variétés de contraintes]\label{def:contraintes}
+Classement par nombre de variables (slide 17).
+\begin{itemize}
+  \item \en{Unary} : une seule variable. Équivaut à réduire le domaine. Ex. $SA \neq green$.
+  \item \en{Binary} : une paire de variables. Ex. $SA \neq WA$.
+  \item \en{Higher-order} : 3 variables ou plus. Ex. trois jobs $A$, $B$, $C$ qui ne peuvent pas tous tourner en même temps,
+        $x + y = z$, $x \wedge y \Rightarrow z$, \en{AllDifferent}, \en{Cumulative}, \en{Cardinality}.
+  \item \en{Preferences} (\en{soft constraints}) : rouge vaut mieux que vert. Souvent un coût par affectation :
+        on mélange alors optimisation et CSP.
+\end{itemize}
+\textbf{Cadre du cours} (slide 18) : domaines discrets et finis, pas de fonction objectif.
+\end{definition}
+
+% =====================================================================
+\section*{3. Un CSP vu comme un search problem}
+
+\begin{definition}[Formulation incrémentale]\label{def:incr}
+Vocabulaire : une affectation est \en{complete} si chaque variable a une valeur, \en{partial} si certaines n'en ont pas,
+\en{consistent} (cohérente) si elle ne viole aucune contrainte. La formulation est la même pour tous les CSP :
+\begin{itemize}
+  \item \textbf{État} : une affectation partielle. \textbf{État initial} : l'affectation vide $\{\,\}$.
+  \item \textbf{Successeur} : donner une valeur à une variable non affectée, sans conflit avec l'affectation courante.
+        Échec s'il n'existe aucune affectation légale (on ne peut pas réparer).
+  \item \textbf{Goal test} : l'affectation courante est \en{complete} et \en{consistent}.
+\end{itemize}
+\end{definition}
+
+\begin{proposition}[Commutativité : $n!\,d^n$ ou $d^n$ feuilles]\label{prop:commut}
+Un CSP est \textbf{commutatif} : l'ordre dans lequel on fait les affectations ne change pas le résultat
+($[WA{=}red$ puis $NT{=}green]$ donne le même état que $[NT{=}green$ puis $WA{=}red]$).
+Toute solution est à la profondeur $n$ (une affectation par niveau).
+\begin{itemize}
+  \item Formulation naïve : à chaque nœud, on peut affecter n'importe quelle variable restante. La racine a $n\,d$
+        fils, le niveau suivant $(n-1)\,d$, etc. L'arbre a $n!\cdot d^n$ chemins («~\en{this is bad}~»), alors qu'il
+        n'existe que $d^n$ affectations complètes.
+  \item Grâce à la commutativité, on ne considère qu'\textbf{une seule variable par nœud} : il ne reste que $d^n$ feuilles.
+\end{itemize}
+\end{proposition}
+
+% =====================================================================
+\section*{4. Backtracking search}
+
+\begin{algorithme}[\en{Backtracking search}]\label{algo:bt}
+C'est l'algorithme non informé de base pour les CSP. C'est une \textbf{depth-first search} avec deux améliorations :
+\textbf{une variable à la fois} (on fixe une variable par niveau, on itère sur ses valeurs) et \textbf{vérification
+des contraintes au fur et à mesure} (on ne garde que les valeurs compatibles avec les affectations précédentes : c'est
+un \en{incremental goal test}). On génère un seul fils à la fois et on \textbf{revient en arrière} (\en{backtrack})
+quand il ne reste aucune valeur légale. Slide 26 : \en{Backtracking = DFS + variable-ordering + fail-on-violation}.
+\begin{pseudocode}
+function BACKTRACKING-SEARCH(csp) returns solution/failure
+  return RECURSIVE-BACKTRACKING({ }, csp)
+
+function RECURSIVE-BACKTRACKING(assignment, csp) returns soln/failure
+  if assignment is complete then return assignment
+  var ← SELECT-UNASSIGNED-VARIABLE(VARIABLES[csp], assignment, csp)
+  for each value in ORDER-DOMAIN-VALUES(var, assignment, csp) do
+    if value is consistent with assignment given CONSTRAINTS[csp] then
+      add {var = value} to assignment
+      result ← RECURSIVE-BACKTRACKING(assignment, csp)
+      if result ≠ failure then return result
+      remove {var = value} from assignment
+  return failure
+\end{pseudocode}
+Complexité : $\bigO(\exp(n))$ (hors cours : au pire les $d^n$ affectations, et l'algorithme est complet sur des
+domaines finis). Les \textbf{points de choix} sont les deux fonctions du pseudo-code : quelle variable
+(\texttt{SELECT-UNASSIGNED-VARIABLE}) et dans quel ordre essayer ses valeurs (\texttt{ORDER-DOMAIN-VALUES}).
+\end{algorithme}
+
+\begin{exemple}[Exercice de la slide 27]\label{ex:slide27}
+$x \in \{2,3\}$, $y \in \{1,2,3,4\}$, $z \in \{1,2\}$ ; $(c_1)$ : $x + y \le 4$ ; $(c_2)$ : $\mathit{AllDifferent}(x,y,z)$.
+Ordre des variables $x, y, z$, valeurs croissantes. Les numéros donnent l'ordre des essais.
+
+\begin{center}
+\begin{tikzpicture}[x=0.97cm,y=1cm,
+  n/.style={draw,rounded corners=2pt,inner sep=2.5pt,font=\footnotesize,align=center},
+  ko/.style={n,draw=cspko,text=cspko},
+  ok/.style={n,draw=cspG,line width=1pt},
+  e/.style={-{Stealth[length=4pt]},black!60}]
+  \node[n] (r) at (0,0) {$\{\,\}$};
+  \node[n] (x2) at (-3.4,-0.95) {\textbf{1.} $x=2$};
+  \node[n] (x3) at (4.6,-0.95) {\textbf{8.} $x=3$};
+  \node[n] (y1) at (-6.4,-2.0) {\textbf{2.} $y=1$};
+  \node[ko] (y2) at (-4.2,-2.1) {\textbf{5.} $y=2$\\$c_2$ : $y=x$};
+  \node[ko] (y3) at (-2.0,-2.1) {\textbf{6.} $y=3$\\$c_1$ : $5>4$};
+  \node[ko] (y4) at (0.2,-2.1) {\textbf{7.} $y=4$\\$c_1$ : $6>4$};
+  \node[ko] (z1) at (-7.5,-3.3) {\textbf{3.} $z=1$\\$c_2$ : $z=y$};
+  \node[ko] (z2) at (-5.3,-3.3) {\textbf{4.} $z=2$\\$c_2$ : $z=x$};
+  \node[n] (y1b) at (4.6,-2.0) {\textbf{9.} $y=1$};
+  \node[ko] (z1b) at (3.4,-3.3) {\textbf{10.} $z=1$\\$c_2$ : $z=y$};
+  \node[ok] (z2b) at (5.8,-3.3) {\textbf{11.} $z=2$\\solution};
+  \foreach \a/\b in {r/x2,r/x3,x2/y1,x2/y2,x2/y3,x2/y4,y1/z1,y1/z2,x3/y1b,y1b/z1b,y1b/z2b} {\draw[e] (\a)--(\b);}
+  \node[font=\footnotesize,text=cspko,align=center] at (-0.9,-3.3) {cadre rouge : valeur rejetée,\\avec la contrainte violée};
+\end{tikzpicture}
+\end{center}
+Sous $x=2,\ y=1$, aucune valeur de $z$ ne convient : retour à $y$. Puis $y=2,3,4$ échouent : retour à $x$.
+On trouve $(x,y,z) = (3,1,2)$ après 11 essais de valeur. C'est la \textbf{seule} solution du problème.
+Les branches $y=2,3,4$ sous $x=3$ ne sont pas explorées : on s'arrête à la première solution.
+\end{exemple}
+
+% =====================================================================
+\section*{5. Améliorer le backtracking : ordering, filtering, structure}
+
+Trois leviers, valables pour tout CSP (slide 29) : \textbf{ordering} (quelle variable ensuite, quelles valeurs
+d'abord), \textbf{filtering} (détecter tôt un échec inévitable), \textbf{structure} (exploiter la forme du graphe).
+
+\subsection*{5.1 Ordering}
+
+\begin{definition}[MRV, \en{minimum remaining values}]\label{def:mrv}
+Heuristique de choix de la \textbf{variable} : prendre la variable qui a le \textbf{moins de valeurs légales restantes}
+dans son domaine. Autres noms : \en{most constrained variable}, ordre \en{fail-fast}.
+
+\textbf{Pourquoi min et pas max ?} Toutes les variables devront recevoir une valeur. Autant commencer par celle qui
+risque le plus de faire échouer la branche : si elle n'a plus de valeur, on le voit tout de suite et on élague tôt.
+En plus, peu de valeurs signifie un petit \en{branching factor} à ce nœud (slide 39).
+
+Exemple (slide 33) : après $WA{=}red$, $NT$ et $SA$ n'ont plus que 2 valeurs (les autres 3) : on prend $NT{=}green$.
+Alors $SA$ n'a plus qu'une valeur (\en{blue}) : c'est elle qu'on affecte.
+\end{definition}
+
+\begin{definition}[\en{Degree heuristic}]\label{def:degree}
+\textbf{Tie-breaker} (départage) entre les variables ex aequo pour MRV : prendre la variable impliquée dans le
+\textbf{plus grand nombre de contraintes avec les variables non encore affectées}.
+\textbf{Pourquoi le plus et pas le moins ?} Cette variable va retirer le plus de valeurs aux autres : on réduit le
+branching factor des niveaux suivants.
+
+Déroulé de la slide 35 (on efface les arêtes d'une variable dès qu'elle est affectée) :
+\begin{enumerate}
+  \item Au départ, $\deg(SA) = 5$, plus que toute autre variable. On affecte $SA$ (ex. \en{red}).
+  \item Il reste $\deg(NT) = \deg(Q) = \deg(NSW) = 2$ et $\deg(WA) = \deg(V) = 1$. On en prend une au hasard parmi
+        les trois premières : $NT$ (ex. \en{blue}).
+  \item Il reste $\deg(NSW) = 2$, $\deg(Q) = \deg(V) = 1$, $\deg(WA) = 0$. On prend $NSW$ (ex. \en{blue}).
+        Le reste se résout sans recherche.
+\end{enumerate}
+\textbf{MRV + degree} (slide 36) : MRV d'abord, degree en cas d'égalité. Sur l'Australie : tous les domaines ont
+3 valeurs, donc degree choisit $SA$. Après $SA{=}red$ (avec forward checking), cinq variables ont 2 valeurs : degree
+garde $NT$, $Q$, $NSW$. Après $NT{=}blue$, $WA$ et $Q$ n'ont plus qu'une valeur : degree choisit $Q$ (1 voisin libre
+contre 0). On finit par $Q{=}green$, $NSW{=}blue$, $WA{=}green$, $V{=}green$, sans aucun retour en arrière.
+\end{definition}
+
+\begin{definition}[LCV, \en{least constraining value}]\label{def:lcv}
+Heuristique d'ordre des \textbf{valeurs} : pour la variable choisie, essayer d'abord la valeur \textbf{qui élimine le
+moins de valeurs chez les variables restantes}. Le calcul a un coût (il faut par exemple relancer le filtrage).
+
+\textbf{Pourquoi least et pas most ?} Il suffit d'une valeur qui marche : on prend celle qui laisse le plus de
+liberté aux autres, donc le plus de chances de succès. Si la branche doit échouer, il faudra de toute façon essayer
+toutes les valeurs. Si elle doit réussir, autant réussir tôt (slide 39).
+
+Exemple (slide 38) : $WA{=}red$, $NT{=}green$, on affecte $Q$. $Q{=}red$ laisse 1 valeur à $SA$ (\en{blue}) ;
+$Q{=}blue$ en laisse 0. LCV essaie $Q{=}red$ d'abord.
+\end{definition}
+
+\begin{remarque}[Ce qu'il faut retenir de l'ordering]\label{rem:ordering}
+Variable : celle qui \textbf{échoue le plus vite} (MRV). Valeur : celle qui \textbf{réussit le plus probablement} (LCV).
+Les deux philosophies sont opposées, et c'est voulu. L'ordre des variables change beaucoup la taille de l'arbre :
+sur le \en{graph coloring} de la slide 31, la figure numérote 18 nœuds avant la première solution pour l'ordre
+$x_1,\dots,x_7$ et 9 pour l'ordre $x_1,x_7,x_4,x_5,x_6,x_3,x_2$.
+D'après le cours, combiner ces idées rend le problème des 1000 reines faisable.
+% À VÉRIFIER : slide 31, le graphe redessiné (x7 de domaine {Blue, Green}) ne reproduit pas les arbres de la figure
+% (x7 y prend la valeur r ; avec le graphe tel que dessiné, l'ordre (a) trouve une solution en 7 nœuds).
+\end{remarque}
+
+\subsection*{5.2 Filtering}
+
+Idée : tenir à jour les domaines des variables \textbf{non affectées} et barrer les valeurs devenues impossibles
+(\en{look-ahead}), pour détecter l'échec plus tôt.
+
+\begin{definition}[\en{Forward checking}, FC]\label{def:fc}
+Juste après l'affectation $X = v$ : pour chaque \textbf{voisin non affecté} $Y$ de $X$ dans le constraint graph, on
+retire de $D_Y$ les valeurs incompatibles avec $X = v$. On \textbf{backtrack dès qu'un domaine est vide}.
+FC ne regarde \textbf{que les voisins de la dernière variable affectée}. Il ne compare jamais deux variables non
+affectées entre elles.
+\end{definition}
+
+\besoin{10\baselineskip}
+\begin{exemple}[FC sur l'Australie, slide 43]\label{ex:fc}
+Chaque case donne les couleurs encore possibles ; en gras, les variables affectées.
+\begin{center}\small
+\begin{tabular}{@{}l*{7}{c}@{}}
+\toprule
+Après & $WA$ & $NT$ & $Q$ & $NSW$ & $V$ & $SA$ & $T$ \\
+\midrule
+(départ)      & \cR\cG\cB & \cR\cG\cB & \cR\cG\cB & \cR\cG\cB & \cR\cG\cB & \cR\cG\cB & \cR\cG\cB \\
+$WA{=}red$    & \textbf{\cR} & \cG\cB & \cR\cG\cB & \cR\cG\cB & \cR\cG\cB & \cG\cB & \cR\cG\cB \\
+$Q{=}green$   & \textbf{\cR} & \cB & \textbf{\cG} & \cR\cB & \cR\cG\cB & \cB & \cR\cG\cB \\
+$V{=}blue$    & \textbf{\cR} & \cB & \textbf{\cG} & \cR & \textbf{\cB} & \vide & \cR\cG\cB \\
+\bottomrule
+\end{tabular}
+\end{center}
+Dernière ligne : $SA$ n'a plus de valeur. Cette affectation partielle ne peut pas être complétée : backtrack.
+\end{exemple}
+
+\begin{exemple}[4-queens : backtracking avec FC, slides 44 à 59]\label{ex:fc4q}
+Ici $X_i$ est la ligne de la reine de la colonne $i$ ; chaque paire de variables est liée (graphe complet).
+\begin{center}\small
+\begin{tabular}{@{}clcccl@{}}
+\toprule
+ & Affectation & $D_{X_2}$ & $D_{X_3}$ & $D_{X_4}$ & Suite \\
+\midrule
+1 & $X_1 = 1$ & $\{3,4\}$ & $\{2,4\}$ & $\{2,3\}$ & \\
+2 & $X_2 = 3$ & & \vide & $\{2\}$ & domaine vide : backtrack \\
+3 & $X_2 = 4$ & & $\{2\}$ & $\{3\}$ & \\
+4 & $X_3 = 2$ & & & \vide & backtrack ; plus de valeur pour $X_3$ ni $X_2$ : retour à $X_1$ \\
+5 & $X_1 = 2$ & $\{4\}$ & $\{1,3\}$ & $\{1,3,4\}$ & \\
+6 & $X_2 = 4$ & & $\{1\}$ & $\{1,3\}$ & \\
+7 & $X_3 = 1$ & & & $\{3\}$ & puis $X_4 = 3$ : solution $(2,4,1,3)$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{exemple}
+
+\begin{remarque}[Ce que FC rate]\label{rem:fcrate}
+FC propage l'information des variables affectées vers les non affectées, mais \textbf{ne détecte pas tous les échecs
+inévitables}. Ligne $Q{=}green$ du tableau~\ref{ex:fc} : $NT$ et $SA$ n'ont plus que \en{blue}, or elles sont voisines.
+\textbf{$NT$ et $SA$ ne peuvent pas être bleues toutes les deux.} FC ne le voit pas, car aucune des deux n'est affectée.
+La \en{constraint propagation} (contraintes appliquées localement, de façon répétée) détecte l'échec plus tôt.
+\end{remarque}
+
+\begin{definition}[\en{Arc consistency}]\label{def:ac}
+Un arc $\arc{X}{Y}$ est \textbf{consistent} si et seulement si, pour \textbf{toute} valeur $x$ de $X$, il existe
+\textbf{au moins une} valeur $y$ de $Y$ qui peut être affectée sans violer de contrainte.
+\begin{itemize}
+  \item Pour rendre $\arc{X}{Y}$ consistent, on retire des valeurs de la \textbf{queue} de l'arc, $X$ : toute valeur $x$
+        qui n'a aucun support dans $D_Y$ est supprimée. On ne touche pas à $D_Y$.
+  \item Chaque contrainte binaire donne \textbf{deux arcs}, $\arc{X}{Y}$ et $\arc{Y}{X}$, à vérifier séparément.
+  \item Si $X$ perd une valeur, tous les arcs $\arc{Z}{X}$ (ceux qui \textbf{entrent} dans $X$) sont à revérifier.
+\end{itemize}
+Forward checking revient à rendre consistents les seuls arcs qui pointent vers la variable qu'on vient d'affecter.
+\end{definition}
+
+\begin{exemple}[Arc consistency pas à pas, slides 61 à 66]\label{ex:acpas}
+On part de la ligne $Q{=}green$ du tableau~\ref{ex:fc} : $D_{NT} = \{\cB\}$, $D_{NSW} = \{\cR,\cB\}$,
+$D_V = \{\cR,\cG,\cB\}$, $D_{SA} = \{\cB\}$.
+\begin{enumerate}
+  \item $\arc{SA}{NSW}$ : consistent ($SA{=}blue$ a le support $NSW{=}red$). Rien à retirer.
+  \item $\arc{NSW}{SA}$ : pas consistent. $NSW{=}blue$ n'a aucun support (il ne reste que \en{blue} à $SA$).
+        On retire \en{blue} de $NSW$ : $D_{NSW} = \{\cR\}$.
+  \item $NSW$ a perdu une valeur : on revérifie les arcs entrants. $\arc{V}{NSW}$ : $V{=}red$ n'a plus de support.
+        On retire \en{red} de $V$ : $D_V = \{\cG,\cB\}$.
+  \item $\arc{SA}{NT}$ : $SA{=}blue$ n'a aucun support ($D_{NT} = \{\cB\}$). On retire \en{blue} de $SA$ :
+        $D_{SA} = \varnothing$. \textbf{Échec détecté} après 2 affectations seulement.
+\end{enumerate}
+\end{exemple}
+
+\begin{remarque}[Quand imposer l'arc consistency ; FC contre AC]\label{rem:mac}
+L'algorithme AC-3 (\ref{algo:ac3}) s'utilise à deux moments (slide 42).
+\begin{itemize}
+  \item En \textbf{préprocesseur}, avant toute affectation : on retire les incohérences évidentes.
+  \item \textbf{Après chaque affectation} du backtracking : c'est \textbf{MAC}, \en{Maintaining Arc Consistency}.
+  \item L'arc consistency \textbf{détecte l'échec plus tôt} que FC, mais \textbf{coûte plus de calcul}.
+  \item Hors cours : AC-3 coûte $\bigO(n^2 d^3)$ dans le pire cas. Un CSP arc-consistent n'a pas forcément de
+        solution, et une valeur qui survit n'appartient pas forcément à une solution (exemple dans la méthode ci-dessous).
+\end{itemize}
+\end{remarque}
+
+\besoin{11\baselineskip}
+\begin{algorithme}[AC-3]\label{algo:ac3}
+AC-3 rend consistents tous les arcs d'un binary CSP (slide 67).
+\begin{pseudocode}
+function AC-3(csp) returns the CSP, possibly with reduced domains
+  inputs: csp, a binary CSP with variables {$X_1$, $X_2$, ..., $X_n$}
+  local variables: queue, a queue of arcs, initially all the arcs in csp
+  while queue is not empty do
+    ($X_i$, $X_j$) ← REMOVE-FIRST(queue)              (* \textrm{\itshape check if $X_i \to X_j$ is consistent} *)
+    if REMOVE-INCONSISTENT-VALUES($X_i$, $X_j$) then  (* \textrm{\itshape make arc consistent} *)
+      for each $X_k$ in NEIGHBORS[$X_i$] do           (* \textrm{\itshape propagate changes to neighbors} *)
+        add ($X_k$, $X_i$) to queue
+\end{pseudocode}
+\besoin{7\baselineskip}
+\begin{pseudocode}
+function REMOVE-INCONSISTENT-VALUES($X_i$, $X_j$) returns true iff succeeds
+  removed ← false
+  for each x in DOMAIN[$X_i$] do
+    if no value y in DOMAIN[$X_j$] allows (x,y) to satisfy the constraint $X_i \leftrightarrow X_j$
+      then delete x from DOMAIN[$X_i$]; removed ← true
+  return removed
+\end{pseudocode}
+La file contient au départ \textbf{tous les arcs, dans les deux sens}. Si un domaine devient vide, le CSP (ou la
+branche en cours) n'a pas de solution. Le cours décrit AC-3 comme un \en{look-ahead} à plusieurs pas : après une
+affectation, forward checking, puis arc consistency chez les voisins des variables dont le domaine a changé.
+\end{algorithme}
+
+
+\subsection*{5.3 Structure}
+
+\begin{propriete}[Complexité et structure]\label{prop:structure}
+La structure du constraint graph détermine la difficulté. Les CSP sont \textbf{NP-complets en général} (temps
+exponentiel dans le pire cas). Certains cas particuliers se résolvent efficacement : un \textbf{\en{tree-structured}
+CSP} (graphe de contraintes en arbre) se résout en \textbf{temps linéaire} (hors cours : $\bigO(n\,d^2)$, linéaire en
+le nombre de variables).
+\end{propriete}
+
+% =====================================================================
+\section*{6. Local search pour les CSP}
+
+\begin{definition}[\en{Complete-state formulation}]\label{def:ls}
+On part d'un état \textbf{complet} (toutes les variables ont une valeur), on \textbf{autorise les états qui violent des
+contraintes} (contrairement au backtracking), et on améliore l'état en \textbf{réaffectant} des variables. Hill climbing
+et simulated annealing (fiche C4) travaillent ainsi. Motivation (slides 70 et 71) : sur les courbes du cours, le
+backtracking explose vers 30 reines, la local search traite 20\,000 reines.
+\end{definition}
+
+\begin{algorithme}[\en{Min-conflicts}]\label{algo:minconf}
+\textbf{Variable} : une variable \textbf{en conflit}, tirée \textbf{au hasard}. \textbf{Valeur} : celle qui
+\textbf{minimise le nombre de conflits} avec les autres variables. C'est un hill climbing avec
+$h(n)$ = nombre total de contraintes violées (à minimiser).
+\begin{pseudocode}
+function MIN-CONFLICTS(csp, max_steps) returns solution or failure
+  inputs: csp, a constraint satisfaction problem
+          max_steps, the number of steps allowed before giving up
+  current ← a (random) initial complete assignment for csp
+  for i = 1 to max_steps do
+    if current is a solution for csp then return current
+    var ← a randomly chosen, conflicted variable from VARIABLES[csp]
+    value ← the value v for var that minimizes CONFLICTS(var, v, current, csp)
+    set var = value in current
+  return failure
+\end{pseudocode}
+\end{algorithme}
+
+\besoin{9\baselineskip}
+\begin{exemple}[Min-conflicts sur 4-queens, slides 75 à 78]\label{ex:minconf}
+Ici $x_i$ est la colonne de la reine de la ligne $i$ : $4^4 = 256$ états. Opérateur : déplacer une reine dans sa
+ligne (la slide 75 écrit «~\en{in column}~» : c'est symétrique). $h$ = nombre de paires de reines qui s'attaquent.
+\begin{center}
+\board{3}{4}{3}{2}{$h=5$}\ $\xrightarrow{\ x_2 \leftarrow 1\ }$\
+\board{3}{1}{3}{2}{$h=2$}\ $\xrightarrow{\ x_3 \leftarrow 4\ }$\
+\board{3}{1}{4}{2}{$h=0$ : solution}\hspace{1.3cm}
+\board{3}{1}{2}{4}{plateau, $h=1$}
+\end{center}
+État de départ $(3,4,3,2)$ : 5 conflits ($x_1$--$x_3$ en colonne ; $x_1$--$x_2$, $x_2$--$x_3$, $x_2$--$x_4$,
+$x_3$--$x_4$ en diagonale). Déplacer $x_2$ en colonne 1 donne $h = 2$, le minimum sur tous les coups. Puis
+$x_3$ en colonne 4 donne $h = 0$.
+\textbf{Limite} (slide 78) : dans l'état $(3,1,2,4)$, $h = 1$ et aucun déplacement d'une seule reine ne fait baisser
+$h$. C'est un \textbf{plateau} : la local search peut y rester bloquée (fiche C4, plateaux). Min-conflicts rend
+\en{failure} après \texttt{max\_steps} pas : elle ne prouve pas qu'il n'y a pas de solution.
+\end{exemple}
+
+% =====================================================================
+\section*{7. Résumé du cours}
+
+\begin{propriete}[Résumé, slide 79]\label{prop:resume}
+États = valeurs d'un ensemble fixe de variables ; goal test = contraintes.
+Backtracking = depth-first search dont les successeurs affectent une seule variable ; les heuristiques d'ordre
+(variables, valeurs) aident beaucoup ; forward checking empêche les affectations qui garantissent un échec futur ;
+la constraint propagation (arc consistency) travaille davantage pour réduire les domaines.
+Complexité : \textbf{NP-complet en général}, linéaire pour un tree-structured CSP.
+Alternative : la local search ; \en{iterative min-conflicts} est souvent efficace en pratique.
+\end{propriete}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Technique} & \textbf{Ce qu'elle fait} & \textbf{Quand elle s'applique} \\
+\midrule
+MRV & Choisit la variable au plus petit domaine restant (fail-fast). & Choix de la variable, à chaque nœud du backtracking. \\
+Degree heuristic & Choisit la variable liée au plus grand nombre de variables non affectées. & Départage les ex aequo de MRV (et choix de la première variable). \\
+LCV & Essaie d'abord la valeur qui élimine le moins de valeurs chez les autres. & Ordre des valeurs, une fois la variable choisie. \\
+Forward checking & Retire des domaines des voisins non affectés les valeurs incompatibles avec la dernière affectation ; backtrack si domaine vide. & Après chaque affectation. \\
+AC-3 / MAC & Rend tous les arcs consistents ; repropage quand un domaine change. & En préprocesseur, ou après chaque affectation (MAC). Plus fort que FC, plus coûteux. \\
+Min-conflicts & Réaffecte une variable en conflit à la valeur qui viole le moins de contraintes. & Local search : état complet, contraintes violées autorisées. Remplace le backtracking. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\begin{methode}[Méthode : l'Apartment puzzle de l'annale 2025 (Q29 à Q32), refait en entier]
+\textbf{Énoncé.} $A$, $B$, $C$, $D$ cherchent un étage parmi 1, 2, 3 (plusieurs personnes par étage possible).
+(1)~$A$ et $B$ pas au même étage. (2)~Si $A$ et $C$ sont au même étage, c'est l'étage 2. (3)~Si $A$ et $C$ sont à
+des étages différents, l'un des deux est au 3. (4)~$D$ n'est au même étage que personne. (5)~$D$ est plus haut que $C$.
+Variables $A, B, C, D$ ; domaines $\{1,2,3\}$.
+
+\medskip
+\textbf{Étape 0 : écrire chaque contrainte binaire comme une liste de paires autorisées.}
+\begin{itemize}
+  \item $A$--$B$ : $A \neq B$. \quad $D$--$A$ : $D \neq A$. \quad $D$--$B$ : $D \neq B$.
+  \item $A$--$C$ (contraintes 2 et 3 réunies) : $(A,C) \in \{(2,2),\,(1,3),\,(3,1),\,(2,3),\,(3,2)\}$.
+        Interdits : $(1,1)$, $(3,3)$, $(1,2)$, $(2,1)$.
+  \item $D$--$C$ (contraintes 4 et 5) : $D > C$, soit $(D,C) \in \{(2,1),(3,1),(3,2)\}$.
+\end{itemize}
+\noindent\begin{minipage}[c]{0.74\linewidth}
+\textbf{Q29, constraint graph.} Une arête par paire contrainte : $A$--$B$, $A$--$C$, $D$--$A$, $D$--$B$, $D$--$C$.
+\textbf{Pas d'arête $B$--$C$} : aucune contrainte ne lie $B$ et $C$. Les arêtes ne sont pas orientées, et il n'y en
+a qu'une entre $D$ et $C$ même si deux contraintes les lient. Les nœuds sont placés comme dans le sujet.
+\end{minipage}\hfill
+\begin{minipage}[c]{0.24\linewidth}\centering
+\begin{tikzpicture}[v/.style={draw,circle,minimum size=5.5mm,inner sep=1pt,font=\small}]
+  \node[v] (A) at (0,1.35) {$A$}; \node[v] (B) at (2.1,1.35) {$B$};
+  \node[v] (D) at (0,0) {$D$};   \node[v] (C) at (2.1,0) {$C$};
+  \draw[thick] (A)--(B) (A)--(C) (D)--(A) (D)--(B) (D)--(C);
+  \draw[cspko,densely dotted] (B)--node[right,font=\scriptsize,align=left]{pas\\d'arête}(C);
+\end{tikzpicture}
+\end{minipage}
+
+\medskip
+\textbf{Q30, forward checking après $C = 2$.} On ne regarde que les voisins de $C$ : $A$ et $D$.
+\begin{itemize}
+  \item $A$ : paires $(A,2)$ autorisées : $(2,2)$ et $(3,2)$. $A = 1$ est éliminé (étages différents, aucun au 3).
+  \item $D$ : il faut $D > 2$. $D = 1$ et $D = 2$ sont éliminés.
+  \item $B$ n'est pas voisin de $C$ : rien. FC ne va pas plus loin (il ne compare pas $A$, $B$, $D$ entre eux).
+\end{itemize}
+Réponse : $A$ perd 1 ; $B$ ne perd rien ; $D$ perd 1 et 2. Il reste $A \in \{2,3\}$, $B \in \{1,2,3\}$, $D \in \{3\}$.
+
+\medskip
+\textbf{Q31, arc consistency sur le CSP complet} (domaines pleins, aucune affectation : on oublie Q30).
+AC-3, file initiale = les 10 arcs par ordre alphabétique ; un arc déjà présent dans la file n'est pas rajouté.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{4.9cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.5cm}@{}}
+\toprule
+N\textsuperscript{o} & Arcs traités & Valeur retirée de la queue de l'arc & Arcs remis dans la file \\
+\midrule
+1--6 & $\arc AB$, $\arc AC$, $\arc AD$, $\arc BA$, $\arc BD$, $\arc CA$ & rien (chaque valeur a un support) & \\
+7 & $\arc CD$ & $C$ perd \textbf{3} : aucun $D > 3$ & $\arc AC$ ($\arc DC$ y est déjà) \\
+8--9 & $\arc DA$, $\arc DB$ & rien & \\
+10 & $\arc DC$ & $D$ perd \textbf{1} : aucun $C < 1$ & $\arc AD$, $\arc BD$, $\arc CD$ \\
+11 & $\arc AC$ & $A$ perd \textbf{1} : il faudrait $C = 3$, déjà retiré & $\arc BA$, $\arc CA$, $\arc DA$ \\
+12--17 & $\arc AD$, $\arc BD$, $\arc CD$, $\arc BA$, $\arc CA$, $\arc DA$ & rien ; la file est vide : fin & \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Réponse : $A$ perd 1 ; $B$ ne perd rien ; $C$ perd 3 ; $D$ perd 1.
+Domaines finaux : $A \in \{2,3\}$, $B \in \{1,2,3\}$, $C \in \{1,2\}$, $D \in \{2,3\}$.
+À la main : commencer par les contraintes d'ordre ($D > C$ retire le plus petit $D$ et le plus grand $C$), puis
+repasser sur les arcs qui entrent dans les variables modifiées, jusqu'à ce que plus rien ne bouge.
+
+\medskip
+\textbf{Q32, min-conflicts depuis $A{=}3,\ B{=}1,\ C{=}2,\ D{=}3$} (ex aequo : ordre alphabétique des variables, ordre
+numérique des valeurs).
+\begin{itemize}
+  \item Une seule contrainte violée : $D \neq A$ ($3 = 3$). Variables en conflit : $A$ et $D$. Ordre alphabétique : $A$.
+  \item $A{=}1$ : \textbf{2} conflits ($A = B$ ; $A \neq C$ sans personne au 3).
+        $A{=}2$ : \textbf{0} conflit ($(2,2)$ autorisé). $A{=}3$ : 1 conflit ($A = D$).
+        Réponse : \textbf{$A$ reçoit la valeur 2}. L'état obtenu $(2,1,2,3)$ est une solution.
+\end{itemize}
+
+\textbf{Contrôle par énumération} ($3^4 = 81$ affectations) : le puzzle a exactement \textbf{deux solutions},
+$(A,B,C,D) = (2,1,2,3)$ et $(3,1,1,2)$. Dans les deux, $B = 1$ : les valeurs $B = 2$ et $B = 3$ survivent à l'arc
+consistency sans appartenir à aucune solution (\ref{rem:mac}). Variante : arc consistency \textbf{après}
+$C = 2$. Elle va plus loin que FC : $A = \{2\}$, $B = \{1\}$, $D = \{3\}$ ($A$ perd 3 car $D = 3$, puis $B$ perd 3 et 2).
+\end{methode}
+
+\begin{alerte}
+\begin{itemize}
+  \item \textbf{Annale 2025, Q32.} Le corrigé officiel écrit «~\en{Try A=1: Conflict with B=1. (1 conflict)}~». Il y en
+        a \textbf{2} : $A = B$ et la contrainte (3) ($A = 1$, $C = 2$, étages différents, personne au 3). La réponse
+        ($A \leftarrow 2$, 0 conflit) ne change pas.
+        % À VÉRIFIER : corrigé officiel Q32, 1 conflit annoncé pour A=1 alors que deux contraintes sont violées.
+  \item \textbf{Annale 2025, Q29.} Le dessin du corrigé officiel porte des \textbf{flèches} ($A \to B$, $A \to C$,
+        $D \to A$, $D \to B$, $D \to C$). Un constraint graph n'est pas orienté : tracer 5 arêtes simples.
+        % À VÉRIFIER : corrigé officiel Q29, graphe de contraintes dessiné avec des arcs orientés.
+        Les arcs orientés n'existent que dans l'arc consistency (deux par arête).
+  \item \textbf{Slides 76 à 78.} Dans les petits tableaux de $h$ après déplacement, quelques cases diffèrent du
+        comptage direct des paires en conflit (slide 76, $x_2$ en colonne 2 : 4 affiché, 5 compté).
+        Les coups choisis et le plateau restent corrects.
+  \item \textbf{Slide 31.} Le graphe dessiné donne à $x_7$ le domaine \{\en{Blue, Green}\}, alors que dans les
+        arbres de la même slide $x_7$ prend la valeur $r$ (\en{red}). Seul le message compte : l'ordre des
+        variables change la taille de l'arbre (\ref{rem:ordering}).
+        % À VÉRIFIER : slides 76-78, cases en écart avec le comptage par script :
+        % s76 x2 col2 (4 vs 5) ; s77 x2 col2 (4 vs 5), x3 col1 (2 vs 3), x4 col3 (3 vs 4), x4 col4 (1 vs 2) ;
+        % s78 x1 col1 (2 vs 3), x2 col3 (3 vs 2), x2 col4 (3 vs 2).
+\end{itemize}
+\end{alerte}
+
+\begin{examen}
+\textbf{Annale 2025, Part 5 (9 points).}
+\begin{itemize}
+  \item \textbf{Q25} (0,75 pt). Un CSP est défini par : \textbf{variables, domains, constraints} (A). Les autres choix
+        décrivent un search problem ou un MDP (états, actions, transition), le RL (policy, reward, value) et un réseau
+        de neurones. Voir~\ref{def:csp}.
+  \item \textbf{Q26} (0,75 pt). Choisir la variable au plus \emph{grand} domaine : \faux. MRV prend le plus
+        \emph{petit} domaine, pour échouer vite (\ref{def:mrv}).
+  \item \textbf{Q27} (0,5 pt). Min-conflicts est une local search : \vrai\ (\ref{algo:minconf}).
+  \item \textbf{Q28} (0,5 pt). Le backtracking est une breadth-first search : \faux. C'est une DFS, une variable à la fois (\ref{algo:bt}).
+  \item \textbf{Q29} (1 pt). Arêtes $A$--$B$, $A$--$C$, $D$--$A$, $D$--$B$, $D$--$C$ ; pas $B$--$C$ (aucune contrainte directe).
+  \item \textbf{Q30} (2,5 pts). FC après $C = 2$ : $A$ perd 1 ; $B$ rien ; $D$ perd 1 et 2 (seuls les voisins de $C$ sont filtrés).
+  \item \textbf{Q31} (2 pts). Arc consistency : $A$ perd 1 ; $B$ rien ; $C$ perd 3 ; $D$ perd 1 ($D > C$, puis $A = 1$ exigeait $C = 3$).
+  \item \textbf{Q32} (1 pt). Min-conflicts : variable $A$, nouvelle valeur 2 (0 conflit).
+\end{itemize}
+Q30 à Q32 sont des questions à trèfle : une case fausse annule une case juste. En Q30 et Q31, on noircit les
+valeurs \textbf{éliminées}, seulement celles dont on est sûr.
+
+\textbf{Variantes probables.} Les quatre mêmes questions sur un autre puzzle (coloriage, emploi du temps).
+Quelle variable choisit MRV, puis degree ; quelle valeur choisit LCV. Un backtracking court (\ref{ex:slide27}).
+Le nombre d'affectations complètes ($d^n$). Vrai/Faux : FC détecte tous les échecs (\faux) ; l'arc consistency
+détecte l'échec plus tôt que FC (\vrai) ; LCV choisit la valeur qui élimine le plus de valeurs (\faux) ; les CSP
+sont NP-complets en général (\vrai) ; la local search travaille sur des affectations partielles (\faux).
+\end{examen}
+
+\begin{piege}
+\begin{itemize}
+  \item \textbf{MRV = minimum}, pas maximum. MRV choisit une \emph{variable}, LCV une \emph{valeur} (la \emph{moins}
+        contraignante). \textbf{Degree} ne compte que les contraintes avec les variables \emph{non affectées}.
+  \item \textbf{Backtracking = DFS}, jamais BFS. Il vérifie les contraintes à chaque affectation, pas seulement à la fin.
+  \item \textbf{FC ne regarde que les voisins de la variable qu'on vient d'affecter.} Une variable non voisine garde
+        tout son domaine, même si un raisonnement plus long l'aurait réduit.
+  \item \textbf{Arc $\arc{X}{Y}$ : on retire dans $X$} (la queue), jamais dans $Y$. Vérifier les deux sens.
+        Quand $X$ perd une valeur, on remet les arcs $\arc{Z}{X}$, pas $\arc{X}{Z}$.
+  \item Arc consistency «~sur le CSP complet~» : repartir des \textbf{domaines pleins}, sans l'affectation précédente.
+        Contrainte conditionnelle (si $A = C$ alors\dots) : lister d'abord les paires autorisées.
+  \item \textbf{Constraint graph} : une arête par paire, non orientée ; pas d'arête sans contrainte directe.
+        \textbf{$d^n$} affectations complètes ; $n!\,d^n$ seulement pour la formulation naïve.
+  \item \textbf{Min-conflicts} ne modifie qu'une variable \emph{en conflit}. L'état est toujours complet.
+        Compter \emph{toutes} les contraintes violées par la nouvelle valeur.
+\end{itemize}
+\end{piege}
+
+\begin{liens}
+\begin{itemize}
+  \item Fiche C2 : formulation d'un search problem, DFS (le backtracking en est une spécialisation).
+  \item Fiche C4 : hill climbing, plateaux, simulated annealing (min-conflicts = hill climbing sur les contraintes violées).
+  \item Fiches LAB4 (backtracking, filtering, OR-Tools, Sudoku), LAB3 (Sudoku par local search), M2 (FC, arc
+        consistency et min-conflicts à la main).
+\end{itemize}
+\end{liens}
+
+\end{document}

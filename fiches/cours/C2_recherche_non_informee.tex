@@ -1,0 +1,601 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+% Styles TikZ locaux à la fiche
+\tikzset{etat/.style={circle,draw,minimum size=6.4mm,inner sep=0pt,font=\small},
+         cout/.style={font=\scriptsize,inner sep=1.5pt}}
+\begin{document}
+\fiche{C2}{Recherche non informée}{Basic search: problem formulation and uninformed search}
+
+\textit{Source : Lecture 2 (Basic Search, Uninformed Search), slides 8 à 115. Moment du \en{goal test} pour A* :
+Lecture 3, slide 26. Annale 2025 : Q5, Q7 à Q12, Q14.}
+
+% ======================================================================
+\section*{1. Le cadre : hypothèses et démarche}
+
+\begin{definition}[Search, hypothèses, slide 8]\label{c2:hyp}
+Le \en{search} consiste à \textbf{trouver une (meilleure) suite d'actions} qui résout un problème. On conçoit des
+agents \en{goal-based} dans des environnements \textbf{\en{deterministic}, \en{fully observable}, \en{discrete} et
+\en{known}} (fiche C1, propriétés des environnements).
+\end{definition}
+
+\begin{definition}[Les quatre phases, slides 12 à 16]\label{c2:phases}
+\leavevmode
+\begin{enumerate}
+  \item \en{Goal formulation} : décrire le but (problème à résoudre, situation à atteindre, propriétés à acquérir).
+        Le but limite les objectifs, donc les actions à considérer.
+  \item \en{Problem formulation} : décrire les états et les actions nécessaires pour atteindre le but, c'est-à-dire
+        un \textbf{modèle abstrait} de la partie utile du monde.
+  \item \en{Search} : avant d'agir, l'agent \textbf{simule} des suites d'actions dans son modèle jusqu'à en trouver
+        une qui atteint le but : une \en{solution}.
+  \item \en{Execution} : il exécute les actions de la solution, une par une, en \en{open loop} (boucle ouverte) :
+        il ignore ses percepts, puisqu'il sait d'avance ce qu'ils seront.
+\end{enumerate}
+\end{definition}
+
+% ======================================================================
+\section*{2. Définition formelle d'un search problem}
+
+\begin{definition}[Search problem, slides 17 et 18]\label{c2:probleme}
+Un \en{search problem} est défini par :
+\begin{enumerate}[label=\alph*)]
+  \item le \en{state space} (espace d'états) : l'ensemble de tous les états possibles de l'environnement ;
+  \item l'\en{initial state} : l'état de départ de l'agent ;
+  \item les \en{goal states}, donnés par un \en{goal test} : les états finaux visés ;
+  \item les actions : $\textsc{Actions}(s)$ renvoie l'ensemble \textbf{fini} des actions applicables dans l'état $s$ ;
+  \item un \en{transition model} : $\textsc{Result}(s,a)$ renvoie l'état obtenu en faisant l'action $a$ dans $s$ ;
+  \item une \en{action cost function} : $\textsc{Action-Cost}(s,a,s')$ donne le coût numérique de l'action $a$
+        qui mène de $s$ à $s'$. Elle doit refléter la mesure de performance de l'agent (distance, temps\ldots).
+\end{enumerate}
+\end{definition}
+
+\begin{definition}[State space graph, path, solution, optimal solution, slide 19]\label{c2:solution}
+Le \en{state space graph} a pour sommets les états et pour arcs orientés les actions ; \textbf{chaque état n'y
+apparaît qu'une fois} ; une arête non orientée vaut deux actions, une dans chaque sens.
+Une suite d'actions forme un \en{path} (chemin). Une \textbf{\en{solution}} est un chemin de l'état initial à un
+état but. Les coûts sont \textbf{additifs} : le coût d'un chemin est la somme des coûts de ses actions.
+Une \textbf{\en{optimal solution}} est une solution de coût minimal parmi toutes les solutions.
+Dans ce cours, tous les coûts d'action sont \textbf{positifs}.
+\end{definition}
+
+\begin{definition}[Abstraction, slides 13 et 26]\label{c2:abstraction}
+L'\en{abstraction} retire du détail d'une représentation en gardant ce qui sert à résoudre le problème.
+Elle est \textbf{valide} si toute solution abstraite peut être développée en une solution du monde détaillé ;
+\textbf{utile} si exécuter chaque action de la solution est plus facile que le problème de départ
+(\og conduire de Boston à Key West\fg{} se fait sans nouvelle recherche).
+\end{definition}
+
+\begin{exemple}[Trois formulations du cours, slides 20 à 25]\label{c2:exemples}
+\leavevmode
+\begin{itemize}
+  \item \textbf{Itinéraire Boston $\to$ San Francisco.} États : les villes. État initial : Boston.
+        \en{Goal test} : \en{state == San Francisco} ? Actions : aller dans une ville adjacente,
+        $\textsc{Actions}(\textit{Boston}) = \{\textit{To\_KeyWest}, \textit{To\_NewYork}, \textit{To\_Chicago}\}$ ;
+        $\textsc{Result}(\textit{Boston}, \textit{To\_Chicago}) = \textit{Chicago}$. Coût : par exemple la distance.
+        La solution optimale \og dépend de l'objectif\fg{}.
+  \item \textbf{Vacuum world à 8 états.} Deux cases A et B. État = position de l'aspirateur et saleté de chaque
+        case : $2 \times 2 \times 2 = 8$ états (1 : agent en A, tout sale ; 7 et 8 : tout propre, ce sont les
+        \en{goal states}). Actions : \en{Right} (R), \en{Left} (L), \en{Suck} (S), de coût 1. S nettoie la case de
+        l'agent ; R et L le déplacent, sans effet contre un mur. Depuis l'état 1 : $\{R,S,R,S,L\}$ est un chemin
+        (pas une solution), $\{S,L,S,R,S\}$ une solution, $\{S,R,S\}$ une solution optimale.
+  \item \textbf{Missionaries and cannibals.} 3 missionnaires et 3 cannibales sur la rive gauche, un bateau de 1 ou
+        2 places, ne jamais laisser les missionnaires en infériorité numérique.
+        État : $(\#\text{cannibales}, \#\text{missionnaires}, \#\text{bateaux})$ sur la rive gauche ; initial $(3,3,1)$,
+        but $(0,0,0)$. Actions : faire passer 1 ou 2 personnes, si l'état obtenu est sûr. Coût : nombre de traversées.
+\end{itemize}
+\end{exemple}
+
+% ======================================================================
+\section*{3. Formuler un problème : état et taille de l'espace d'états}
+
+C'est la partie 2 de l'annale 2025 (Q5, 3 points, réponse courte). La règle ci-dessous n'est pas écrite telle
+quelle dans les slides : elle résume \ref{c2:abstraction}, \ref{c2:exemples} et le corrigé de l'annale.
+
+\begin{methode}[Méthode : choisir l'état, compter les états]
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{L'état contient tout ce qui change et qui compte pour la suite}, et rien d'autre. \og Compte pour
+        la suite\fg{} : ce dont dépendent les actions applicables, leur effet, le \en{goal test} ou le coût.
+  \item \textbf{Ce qui ne change jamais n'est pas dans l'état} : murs, taille de la grille, emplacement de la clé,
+        de la porte, de la sortie. Ces données sont dans la définition du problème
+        ($\textsc{Actions}$, $\textsc{Result}$, \en{goal test}).
+  \item \textbf{Ce qui ne sert pas est abstrait} : l'orientation si l'agent \og\en{is not facing any particular
+        direction}\fg{}, le chemin déjà parcouru (il est dans le nœud, pas dans l'état).
+  \item \textbf{Taille de l'espace d'états = produit des tailles des composantes}, combinaisons inatteignables
+        comprises.
+\end{enumerate}
+\end{methode}
+
+\begin{exemple}[Annale 2025, Q5 : labyrinthe avec clé et porte]\label{c2:q5}
+Labyrinthe $M \times N$. On se déplace d'une case par pas de temps (s'il n'y a pas de mur), on peut ramasser la clé
+(si on est sur sa case) ou déverrouiller la porte (si on a la clé et qu'on est au bon endroit). Ni la clé ni la porte
+ne bougent seules. But : sortir en un minimum de coups.
+\begin{itemize}
+  \item \textbf{État} (2 points) : $\langle x, y, \textit{hasKey}, \textit{doorOpen} \rangle$ : la position et deux
+        booléens. La position change à chaque déplacement. \textit{hasKey} décide si \og déverrouiller\fg{} est
+        applicable. \textit{doorOpen} décide si on peut franchir la porte.
+  \item \textbf{Taille} (1 point) : $M \cdot N \cdot 2 \cdot 2 = 4MN$
+        (positions $\times$ statuts de la clé $\times$ statuts de la porte).
+  \item Le reste de la formulation (non demandé) : actions = se déplacer, ramasser, déverrouiller ;
+        \en{goal test} : $(x,y)$ est la sortie ; chaque action coûte 1.
+\end{itemize}
+Variantes probables : $k$ clés et $k$ portes, donc $M \cdot N \cdot 2^{k} \cdot 2^{k}$ ; un objet à livrer
+(position $\times$ \og porté ou non\fg{}) ; le \en{vacuum world} ($2 \cdot 2 \cdot 2 = 8$, slide 21).
+\end{exemple}
+
+% ======================================================================
+\section*{4. Search tree, frontier, tree search et graph search}
+
+\begin{definition}[Search tree, node et state, slides 29 et 30]\label{c2:arbre}
+Le \en{search tree} (arbre de recherche) a pour racine l'état initial ; les enfants d'un nœud correspondent aux
+états successeurs de son état ; une solution est un chemin de l'arbre qui finit dans un état but.
+\begin{itemize}
+  \item Un \textbf{\en{state}} est une représentation du monde. Un \textbf{\en{node}} est une structure de données de
+        l'arbre : état, nœud parent, action qui l'a produit, \en{path cost} (coût depuis l'état initial),
+        profondeur (\en{depth}).
+  \item \textbf{Chaque nœud de l'arbre est un chemin entier du \en{state space graph}.} Un même état peut donc
+        apparaître dans plusieurs nœuds : $(e, [S,d,e], 2)$ et $(e, [S,e], 1)$ sont deux nœuds pour l'état $e$.
+        Pour la plupart des problèmes, on ne peut pas construire l'arbre entier.
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Frontier, expansion, search strategy, slides 28, 31 et 37]\label{c2:frontier}
+\textbf{\en{Expanding}} (développer) un nœud, c'est générer tous ses successeurs. La \textbf{\en{frontier}} (aussi
+appelée \en{fringe}) est la liste des nœuds générés mais pas encore développés. À chaque étape, on retire un nœud de
+la \en{frontier} et on le développe, jusqu'à atteindre un but. La \textbf{\en{search strategy}} détermine l'ordre
+dans lequel les nœuds sont développés : c'est elle seule qui distingue DFS, BFS, UCS, A*. Objectif : développer le
+moins de nœuds possible.
+\end{definition}
+
+\begin{algorithme}[Tree search et graph search, slides 34 à 36]\label{c2:treegraph}
+Les deux versions ne diffèrent que par les trois lignes marquées, qui gèrent les états répétés.
+\begin{pseudocode}
+function GRAPH-SEARCH(problem) returns a solution, or failure
+  initialize the frontier using the initial state of problem
+  initialize the explored set to be empty                           (*\textrm{\itshape [graph search]}*)
+  loop do
+    if the frontier is empty then return failure
+    choose a leaf node and remove it from the frontier
+    if the node contains a goal state then return the corresponding solution
+    add the node to the explored set                                (*\textrm{\itshape [graph search]}*)
+    expand the chosen node, adding the resulting nodes to the frontier
+      but only if the node is not already in the frontier or explored set    (*\textrm{\itshape [graph search]}*)
+\end{pseudocode}
+\begin{itemize}
+  \item \textbf{\en{Tree search}} : aucune mémoire des états visités. Sur un graphe à 4 états avec un cycle
+        ($a \leftrightarrow b$, slide 33), l'arbre de recherche est \textbf{infini} : beaucoup de structure répétée.
+  \item \textbf{\en{Graph search}} : à chaque développement, on ajoute l'état à l'\textbf{\en{explored set}} et on ne
+        remet jamais un état exploré dans la \en{frontier}. Quand on ajoute un nœud à la \en{frontier}, s'il y est
+        déjà avec un coût plus élevé, on remplace l'ancien par le nouveau (slide 34). Sur le même graphe, la
+        recherche ne contient plus que 5 nœuds (slide 35).
+\end{itemize}
+\end{algorithme}
+
+% ======================================================================
+\section*{5. Évaluer une stratégie}
+
+\begin{definition}[Les quatre critères et les notations, slides 38 et 115]\label{c2:criteres}
+\textbf{\en{Completeness}} (complétude) : la stratégie est-elle garantie de trouver une solution quand il y en a
+une ? \textbf{\en{Optimality}} : trouve-t-elle la solution de meilleure qualité (de coût minimal) quand il y en a
+plusieurs ? \textbf{\en{Time complexity}} : combien de temps (de nœuds) pour trouver une solution ?
+\textbf{\en{Space complexity}} : combien de mémoire pour mener la recherche ?
+
+Notations : $b$ = \en{branching factor} (nombre maximal de successeurs) ; $m$ = profondeur maximale de l'arbre de
+recherche ; $d$ = profondeur de la solution la moins profonde (\en{shallowest solution}) ; $\ell$ = limite de
+profondeur ; $\Cstar$ = coût de la solution optimale ; $\varepsilon$ = coût minimal d'une action.
+Nombre de nœuds de l'arbre entier : $1 + b + b^{2} + \dots + b^{m} = \bigO(b^{m})$.
+\end{definition}
+
+\begin{definition}[Uninformed et informed search, slides 40 et 42]\label{c2:uninformed}
+Une recherche \textbf{\en{uninformed}} (aussi : \en{unguided}, \en{blind}, \en{brute-force}) n'a aucune information
+sur le domaine en dehors de la définition du problème : elle sait seulement reconnaître un but. Une recherche
+\textbf{\en{informed}} utilise en plus une heuristique (fiche C3). Stratégies non informées du cours : DFS, BFS,
+\en{depth-limited search}, IDS, UCS (la slide 113 cite aussi le \en{bidirectional search}, sans le présenter).
+\end{definition}
+
+% ======================================================================
+\section*{6. Les stratégies non informées}
+
+\begin{exemple}[Graphe fil rouge du cours, slides 45 à 109]\label{c2:filrouge}
+\leavevmode\par\smallskip\noindent
+\begin{minipage}[c]{0.36\linewidth}\centering
+\begin{tikzpicture}[>=Stealth,x=1.35cm,y=1.2cm]
+  \node[etat,fill=orange!25] (S) at (0,0) {S};
+  \node[etat] (A) at (-1,-1) {A};
+  \node[etat] (B) at (0,-1) {B};
+  \node[etat] (C) at (1,-1) {C};
+  \node[etat] (D) at (-2,-2) {D};
+  \node[etat] (E) at (-1,-2) {E};
+  \node[etat,double,fill=green!18] (G) at (0,-2) {G};
+  \node[etat] (F) at (1,-2) {F};
+  \node[etat] (H) at (-2,-3) {H};
+  \draw[->] (S) -- node[cout,above left] {5} (A);
+  \draw[->] (S) -- node[cout,left] {2} (B);
+  \draw[->] (S) -- node[cout,above right] {4} (C);
+  \draw[->] (A) -- node[cout,above left] {9} (D);
+  \draw[->] (A) -- node[cout,left] {4} (E);
+  \draw[->] (B) -- node[cout,left] {6} (G);
+  \draw[->] (C) -- node[cout,right] {2} (F);
+  \draw[->] (D) -- node[cout,left] {7} (H);
+  \draw[->] (E) -- node[cout,above] {6} (G);
+  \draw[->] (F) -- node[cout,above] {1} (G);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.62\linewidth}
+État initial S, but G, arcs orientés. Trois solutions : $S,A,E,G$ (coût 15), $S,B,G$ (coût 8) et
+$S,C,F,G$ (coût 7, optimale).
+
+\smallskip
+Conventions des déroulés du cours : \en{graph search} ; les successeurs sont pris dans l'ordre alphabétique ;
+le but est testé quand le nœud \textbf{sort} de la \en{frontier} (voir la section 7).
+
+\smallskip
+Les slides appellent \og\en{expansion order}\fg{} l'ordre de sortie de la \en{frontier}, but compris. Le compteur
+\og\en{expanded}\fg{} ne compte que les nœuds dont on a réellement généré les successeurs (H n'en a pas :
+\og\en{no expand}\fg{}).
+\end{minipage}
+\end{exemple}
+
+\subsection*{6.1 Depth-First Search (DFS)}
+
+\begin{algorithme}[DFS, slides 44 à 56]\label{c2:dfs}
+\textbf{Stratégie} : développer d'abord le nœud le \textbf{plus profond}, c'est-à-dire l'un des derniers générés.
+Dans une impasse, on revient (\en{backtrack}) au dernier choix. \og\en{Looking deep before looking wide.}\fg{}
+\textbf{\en{Frontier}} : une \textbf{file LIFO}, c'est-à-dire une pile (\en{stack}). Le nœud retiré est le dernier
+ajouté. Pseudo-code : celui de \ref{c2:bfs} avec une file LIFO.
+\end{algorithme}
+
+\begin{propriete}[DFS, slides 57, 73 et 115]\label{c2:dfsprop}
+\leavevmode
+\begin{itemize}
+  \item \textbf{Temps} : $\bigO(b^{m})$ si $m$ est fini. Il développe un préfixe gauche de l'arbre et peut
+        parcourir l'arbre entier.
+  \item \textbf{Espace} : $\bigO(bm)$, \textbf{linéaire}. La \en{frontier} ne contient que les frères des nœuds du
+        chemin vers la racine.
+  \item \textbf{Complet} : \textbf{non} en général (tableau de la slide 115). $m$ peut être infini : DFS est incomplet
+        dès qu'il y a une branche infinie (chemins avec boucles, nombre infini d'états ou d'actions).
+        Il est complet \textbf{dans un espace fini, si on empêche les cycles} (slide 57).
+  \item \textbf{Optimal} : \textbf{non}. Il rend la solution \og la plus à gauche\fg{}, quels que soient sa
+        profondeur et son coût.
+\end{itemize}
+\end{propriete}
+
+\subsection*{6.2 Breadth-First Search (BFS)}
+
+\begin{algorithme}[BFS, slides 59 à 69]\label{c2:bfs}
+\textbf{Stratégie} : développer d'abord le nœud le \textbf{moins profond} (\en{shallowest}). Les nœuds sont
+développés dans l'ordre où ils ont été générés. \og\en{Looking wide before looking deep.}\fg{}
+\textbf{\en{Frontier}} : une \textbf{file FIFO} (\en{queue}). Le nœud retiré est le plus ancien. Les chemins sont
+donc générés par nombre d'arcs croissant.
+\begin{pseudocode}
+function BREADTH-FIRST-SEARCH(problem) returns a solution, or failure
+  node ← a node with STATE = problem.INITIAL-STATE, PATH-COST = 0
+  if problem.GOAL-TEST(node.STATE) then return SOLUTION(node)
+  frontier ← a FIFO queue with node as the only element          (*\textrm{\itshape [DFS: a LIFO queue]}*)
+  explored ← an empty set
+  loop do
+    if EMPTY?(frontier) then return failure
+    node ← POP(frontier)   /* chooses the shallowest node in frontier */   (*\textrm{\itshape [DFS: the deepest]}*)
+    add node.STATE to explored
+    for each action in problem.ACTIONS(node.STATE) do
+      child ← CHILD-NODE(problem, node, action)
+      if child.STATE is not in explored or frontier then
+        if problem.GOAL-TEST(child.STATE) then return SOLUTION(child)
+        frontier ← INSERT(child, frontier)
+\end{pseudocode}
+Les slides 56 (DFS) et 69 (BFS) ne diffèrent que par ces deux détails. Ce pseudo-code teste le but sur l'enfant,
+\textbf{à la génération} : ce n'est pas ce que font les déroulés du cours ni l'annale (section 7).
+\end{algorithme}
+
+\begin{propriete}[BFS, slides 70, 100 et 115]\label{c2:bfsprop}
+\leavevmode
+\begin{itemize}
+  \item \textbf{Temps} : $\bigO(b^{d})$ (il développe tous les nœuds au-dessus de la solution la moins profonde).
+        \textbf{Espace} : $\bigO(b^{d})$ (la \en{frontier} contient à peu près le dernier niveau).
+  \item \textbf{Complet} : \textbf{oui}. Si une solution existe, $d$ est fini. Condition de la slide 115 : $b$ fini,
+        et l'espace d'états a une solution ou est fini.
+  \item \textbf{Optimal} : \textbf{seulement si tous les coûts sont identiques} (slide 70 : \og\en{only if costs are
+        all 1}\fg{} ; slide 115 : \og\en{if action costs are all identical}\fg{}). BFS trouve le chemin qui a le
+        moins d'arcs, pas toujours le moins cher (slide 100).
+\end{itemize}
+\end{propriete}
+
+\begin{remarque}[DFS ou BFS ? slides 72 et 73]\label{c2:dfsbfs}
+Solution proche de la racine : BFS. Arbre très profond et solutions rares : DFS peut être extrêmement long.
+Arbre très large, ou solutions fréquentes mais profondes : BFS demande trop de mémoire, parfois au point d'être
+inutilisable. Arbre très profond : il faut \textbf{limiter la profondeur} de DFS, d'où les deux variantes suivantes.
+\end{remarque}
+
+\subsection*{6.3 Depth-limited search et Iterative Deepening Search (IDS)}
+
+\begin{definition}[Depth-limited search, slides 75 et 76]\label{c2:dls}
+Comme DFS, mais on ne descend jamais plus bas qu'une profondeur $\ell$ : les nœuds de profondeur $\ell$ sont traités
+comme s'ils n'avaient pas de successeur. DFS est le cas particulier $\ell = \infty$.
+La borne se choisit parfois grâce à la connaissance du problème : sur une carte de $s$ villes, le plus long chemin a
+$s-1$ arcs, donc $\ell = s-1$ (9 villes : $\ell = 8$). \textbf{Si $\ell$ est trop petit ($\ell < d$), on sacrifie
+la complétude.}
+\end{definition}
+
+\begin{algorithme}[IDS, slides 77, 78 et 98]\label{c2:ids}
+La bonne limite $\ell$ est en général inconnue. \textbf{Stratégie} : relancer un \textbf{DFS à profondeur limitée}
+avec $\ell = 1$, puis $2$, puis $3$\ldots{} jusqu'à trouver une solution ; elle est trouvée quand $\ell = d$.
+Idée : la mémoire de DFS avec l'avantage de BFS sur les solutions peu profondes.
+\textbf{\en{Frontier}} : une pile LIFO, reconstruite à chaque passe.
+\begin{pseudocode}
+function ITERATIVE-DEEPENING-SEARCH(problem) returns a solution node or failure
+  for depth = 0 to $\infty$ do
+    result ← DEPTH-LIMITED-SEARCH(problem, depth)
+    if result ≠ cutoff then return result
+
+function DEPTH-LIMITED-SEARCH(problem, $\ell$) returns a node or failure or cutoff
+  frontier ← a LIFO queue (stack) with NODE(problem.INITIAL) as an element
+  result ← failure
+  while not IS-EMPTY(frontier) do
+    node ← POP(frontier)
+    if problem.IS-GOAL(node.STATE) then return node
+    if DEPTH(node) > $\ell$ then
+      result ← cutoff
+    else if not IS-CYCLE(node) do
+      for each child in EXPAND(problem, node) do
+        add child to frontier
+  return result
+\end{pseudocode}
+\en{cutoff} : pas de solution \textbf{à cette profondeur}. \en{failure} : pas de solution du tout.
+\end{algorithme}
+
+\begin{propriete}[IDS, slides 96, 97 et 115]\label{c2:idsprop}
+\leavevmode
+\begin{itemize}
+  \item \textbf{Temps} : $\bigO(b^{d})$. \textbf{Espace} : $\bigO(bd)$, linéaire (l'avantage de DFS).
+  \item \textbf{Complet} : \textbf{oui} (l'avantage de BFS ; même condition : $b$ fini).
+        \textbf{Optimal} : \textbf{oui si tous les coûts sont identiques} (slide 96 : \og\en{if step cost = 1}\fg{}).
+  \item \textbf{Gaspillage ?} Les nœuds du haut de l'arbre sont générés plusieurs fois, mais cela coûte peu : la
+        plupart des nœuds d'un arbre sont au dernier niveau.
+\end{itemize}
+\end{propriete}
+
+\subsection*{6.4 Uniform-Cost Search (UCS)}
+
+\begin{algorithme}[UCS, slides 102 à 110]\label{c2:ucs}
+\textbf{Stratégie} : développer le nœud de la \en{frontier} dont le coût cumulé $g(n)$ depuis l'état initial est le
+\textbf{plus petit} (\en{expand a cheapest node first}).
+\textbf{\en{Frontier}} : une \textbf{\en{priority queue}} ordonnée par $g$.
+Équivalent à BFS si tous les coûts sont égaux ; équivalent à l'algorithme de Dijkstra en général.
+Si un état est déjà dans la \en{frontier} avec un coût plus élevé, on retire l'ancien nœud (slide 108) : cela
+économise de la mémoire, mais UCS reste optimal sans cela, les nœuds les moins chers sortant en premier.
+\begin{pseudocode}
+function UNIFORM-COST-SEARCH(problem) returns a solution node, or failure
+  return BEST-FIRST-SEARCH(problem, PATH-COST)
+
+function BEST-FIRST-SEARCH(problem, f) returns a solution node or failure
+  node ← NODE(STATE=problem.INITIAL)
+  frontier ← a priority queue ordered by f, with node as an element
+  reached ← a lookup table, with one entry with key problem.INITIAL and value node
+  while not IS-EMPTY(frontier) do
+    node ← POP(frontier)
+    if problem.IS-GOAL(node.STATE) then return node
+    for each child in EXPAND(problem, node) do
+      s ← child.STATE
+      if s is not in reached or child.PATH-COST < reached[s].PATH-COST then
+        reached[s] ← child
+        add child to frontier
+  return failure
+\end{pseudocode}
+\textsc{Expand} (même slide) génère un nœud enfant par action de $\textsc{Actions}(s)$, avec
+\en{PATH-COST} $=$ \en{node.PATH-COST} $+\ \textsc{Action-Cost}(s, \textit{action}, s')$.
+Le but est testé \textbf{quand le nœud sort} de la \en{frontier}, juste après \textsc{Pop}.
+\end{algorithme}
+
+\begin{propriete}[UCS, slides 111, 112 et 115]\label{c2:ucsprop}
+\leavevmode
+\begin{itemize}
+  \item \textbf{Ce qu'il développe} : tous les nœuds de coût inférieur à celui de la solution la moins chère.
+        Si elle coûte $\Cstar$ et que chaque arc coûte au moins $\varepsilon$, la \og profondeur effective\fg{} est
+        environ $\Cstar/\varepsilon$.
+  \item \textbf{Temps} et \textbf{espace} : $\bigO(b^{\Cstar/\varepsilon})$ (slide 111). Cela peut dépasser
+        $\bigO(b^{d})$ : UCS peut explorer de longs chemins faits de petits pas avant des chemins plus courts.
+  \item \textbf{Complet} : \textbf{oui}, si la meilleure solution a un coût fini et si tous les coûts d'arc sont
+        $\ge \varepsilon > 0$ (et $b$ fini).
+  \item \textbf{Optimal} : \textbf{oui} (preuve par A*, fiche C3). \textbf{Défaut} : il explore dans toutes les
+        \og directions\fg{}, sans information sur la position du but. C'est ce que corrige la recherche informée.
+\end{itemize}
+\end{propriete}
+
+% ======================================================================
+\section*{7. Déroulés sur le fil rouge et moment du goal test}
+
+\begin{exemple}[Les quatre déroulés du cours, slides 54, 67, 95 et 109]\label{c2:deroules}
+\leavevmode\par\smallskip
+{\small
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xlcc@{}}
+\toprule
+ & \textbf{Ordre de sortie de la \en{frontier}} & \textbf{Chemin rendu} & \textbf{Coût} & \textbf{\en{tested / expanded}}\\
+\midrule
+DFS & $S, A, D, H, E, G$ & $S, A, E, G$ & 15 & 6 / 4\\
+BFS & $S, A, B, C, D, E, G$ & $S, B, G$ & 8 & 7 / 6\\
+IDS & $\ell = 1$ : $S, A, B, C$ \quad puis\quad $\ell = 2$ : $S, A, D, E, B, G$ & $S, B, G$ & 8 & \\
+UCS & $S_{0},\ B_{2},\ C_{4},\ A_{5},\ F_{6},\ G_{7}$ \quad (indice = $g$) & $S, C, F, G$ & \textbf{7} & 6 / 5\\
+\bottomrule
+\end{tabularx}}
+
+\begin{itemize}
+  \item \en{Frontier} de \textbf{DFS} (pile, sommet à droite) : $\{S\} \to \{C,B,A\} \to \{C,B,E,D\} \to \{C,B,E,H\} \to \{C,B,E\}
+        \to \{C,B,G\}$, puis G sort : but.
+  \item \en{Frontier} de \textbf{BFS} (file, tête à gauche) : $\{S\} \to \{A,B,C\} \to \{B,C,D,E\} \to \{C,D,E,G\}
+        \to \{D,E,G,F\} \to \{E,G,F,H\} \to \{G,F,H,G\}$, puis G sort : but.
+  \item \en{Frontier} de \textbf{UCS} (triée par $g$) : $\{S_0\} \to \{B_2, C_4, A_5\} \to \{C_4, A_5, G_8\} \to
+        \{A_5, F_6, G_8\} \to \{F_6, G_8, E_9, D_{14}\} \to \{G_7, E_9, D_{14}\}$, puis $G_7$ sort : but
+        ($G_8$ est remplacé par $G_7$ quand F est développé).
+\end{itemize}
+À retenir : DFS rend la solution la plus à gauche (15) ; BFS et IDS rendent celle qui a le moins d'arcs (8) ;
+seul UCS rend la moins chère (7).
+\end{exemple}
+
+% À VÉRIFIER : les pseudo-codes des slides 56 et 69 (test du but à la génération de l'enfant, version AIMA 3e éd.)
+% ne correspondent ni au schéma général de la slide 36, ni aux déroulés des slides 45-54 et 60-67, ni à la clé de
+% l'annale 2025 Q14 (DFS peut rendre G2), qui testent tous le but à la sortie de la frontier.
+\begin{alerte}
+\textbf{Deux conventions coexistent dans les slides.}
+\begin{itemize}
+  \item \textbf{Test à la sortie de la \en{frontier}} (\en{late goal test}) : schéma général \textsc{Tree-Search} /
+        \textsc{Graph-Search} (slide 36, \ref{c2:treegraph}), \textsc{Best-First-Search} donc UCS (slide 110),
+        \textsc{Depth-Limited-Search} (slide 98), A* (Lecture 3, slide 26 : \og\en{only stop when we dequeue a
+        goal}\fg{}), et \textbf{tous les déroulés} du cours (\og\en{G is goal}\fg{} n'apparaît que lorsque G est
+        retiré de la \en{frontier}).
+  \item \textbf{Test à la génération de l'enfant} (\en{early goal test}) : les pseudo-codes
+        \textsc{Depth-First-Search} (slide 56) et \textsc{Breadth-First-Search} (slide 69) seulement.
+\end{itemize}
+Les deux ne donnent pas le même déroulé. Sur le fil rouge, BFS avec le pseudo-code de la slide 69 s'arrêterait dès
+le développement de B (ordre $S, A, B$), alors que la slide 67 continue avec C, D, E avant de sortir G (même chemin
+$S, B, G$). \textbf{Pour UCS et A*, le test à la sortie est obligatoire} : G entre d'abord dans la \en{frontier} avec
+$g = 8$ ; s'arrêter là rendrait $S,B,G$ au lieu de la solution optimale de coût 7.
+
+\smallskip
+\textbf{L'annale 2025 (Q14) teste le but à la sortie de la \en{frontier} pour tous les algorithmes}, DFS et BFS
+compris : sa clé accepte G2 pour DFS, ce qui est impossible avec un test à la génération (en développant A, on
+génère G1 et on s'arrête). \textbf{À l'examen : tester le but quand le nœud sort de la \en{frontier}}, sauf
+consigne contraire de l'énoncé.
+\end{alerte}
+
+% À VÉRIFIER : décalage d'une unité sur la limite de profondeur entre la slide 98 (pseudo-code AIMA 4e éd.,
+% "for depth = 0", "if DEPTH(node) > l") et les slides 75 et 78 ("nodes at depth l have no successors", passes l = 1, 2, 3).
+% À VÉRIFIER : exposant de la complexité de UCS, b^(C*/eps) slide 111 contre b^(1+floor(C*/eps)) slide 115.
+\begin{alerte}
+\textbf{Deux écarts mineurs entre slides.}
+\textbf{(1) Limite de profondeur.} Le texte (slides 75, 78) et le déroulé (slides 79 à 95) disent : les nœuds de
+profondeur $\ell$ sont testés mais pas développés, et les passes sont $\ell = 1, 2, 3\ldots$ Le pseudo-code de la
+slide 98 (\ref{c2:ids}) démarre à \en{depth} $= 0$ et ne coupe que si $\textsc{Depth}(\textit{node}) > \ell$ : sa
+passe \en{depth} $= k$ fait le travail de la passe $\ell = k+1$ du texte. À l'examen, suivre le texte et le déroulé.
+\textbf{(2) Complexité de UCS.} $\bigO(b^{\Cstar/\varepsilon})$ sur la slide 111,
+$\bigO(b^{1+\lfloor \Cstar/\varepsilon \rfloor})$ sur la slide 115 : dans les deux cas, exponentiel en $\Cstar/\varepsilon$.
+\end{alerte}
+
+% ======================================================================
+\section*{8. Tableau comparatif}
+
+\begin{propriete}[Evaluation of search algorithms, slide 115]\label{c2:tableau}
+Quatre premières lignes : slide 115. Deux dernières : slides 44, 59, 75, 77 et 102.
+
+\smallskip
+{\small\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}l*{5}{>{\centering\arraybackslash}X}@{}}
+\toprule
+\textbf{Critère} & \textbf{Breadth-First} & \textbf{Uniform-Cost} & \textbf{Depth-First} & \textbf{Depth-Limited} & \textbf{Iterative Deepening}\\
+\midrule
+\en{Complete?} & Yes$^{1}$ & Yes$^{1,2}$ & No & No & Yes$^{1}$\\
+\en{Optimal cost?} & Yes$^{3}$ & Yes & No & No & Yes$^{3}$\\
+\en{Time} & $\bigO(b^{d})$ & $\bigO(b^{1+\lfloor \Cstar/\varepsilon \rfloor})$ & $\bigO(b^{m})$ & $\bigO(b^{\ell})$ & $\bigO(b^{d})$\\
+\en{Space} & $\bigO(b^{d})$ & $\bigO(b^{1+\lfloor \Cstar/\varepsilon \rfloor})$ & $\bigO(bm)$ & $\bigO(b\ell)$ & $\bigO(bd)$\\
+\midrule
+\en{Frontier} & file FIFO & \en{priority queue} sur $g$ & pile LIFO & pile LIFO & pile LIFO\\
+Développe d'abord & le moins profond & le moins cher ($g$ minimal) & le plus profond & le plus profond, jusqu'à $\ell$ & le plus profond, $\ell$ croissant\\
+\bottomrule
+\end{tabularx}}
+
+\smallskip
+$b$ : \en{branching factor} ; $m$ : profondeur maximale de l'arbre de recherche ; $d$ : profondeur de la solution la
+moins profonde, ou $m$ s'il n'y a pas de solution ; $\ell$ : limite de profondeur.\\
+$^{1}$ complet si $b$ est fini, et si l'espace d'états a une solution ou est fini.
+$^{2}$ complet si tous les coûts d'action sont $\ge \varepsilon > 0$.
+$^{3}$ optimal en coût si tous les coûts d'action sont identiques.
+BFS, DFS et IDS ne regardent jamais les coûts des actions (slide 114).
+\end{propriete}
+
+\begin{horscours}[Deux précisions de Russell et Norvig]\label{c2:hc}
+(i) L'espace $\bigO(bm)$ de DFS vaut en \en{tree search} ; avec un \en{explored set} (pseudo-code de la slide 56),
+la mémoire grandit avec le nombre d'états explorés.
+(ii) \en{Complete} y signifie : trouver une solution s'il y en a une, \textbf{et signaler correctement l'échec
+sinon}. La slide 38 ne donne que la première moitié ; la question Q11 de l'annale utilise la définition entière.
+\end{horscours}
+
+% ======================================================================
+\begin{examen}
+\textbf{Annale 2025} : partie 2 (3 points) et la moitié de la partie 3 (10 points).
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Q5} (réponse courte, 2 + 1 points). Labyrinthe $M \times N$, clé, porte : état
+        $\langle x, y, \textit{hasKey}, \textit{doorOpen}\rangle$, taille $M \cdot N \cdot 2 \cdot 2$.
+        Raison : la position et les deux booléens sont tout ce qui change et qui compte (\ref{c2:q5}).
+  \item \textbf{Q7} \en{UCS will never expand more nodes than A*.} \faux. UCS explore dans toutes les directions
+        (\ref{c2:ucsprop}) ; A* avec une heuristique admissible en développe en général moins (fiche C3, A*).
+  \item \textbf{Q8} \en{IDS involves re-running breadth-first search repeatedly.} \faux. IDS relance un
+        \textbf{DFS} à profondeur limitée, avec une limite croissante (\ref{c2:ids}).
+  \item \textbf{Q9} (plusieurs réponses) UCS \en{graph search}, une solution existe. Vrai : A \og\en{will always find
+        a solution}\fg{} et B \og\en{will always return the lowest-cost solution}\fg{} (\ref{c2:ucsprop}).
+        Faux : C \og\en{always expand fewer states than BFS}\fg{} (UCS peut dépasser $\bigO(b^{d})$).
+  \item \textbf{Q10} (plusieurs réponses) Un but est atteignable : lesquels sont \textbf{optimaux} ?
+        \en{Uniform-cost tree search}, A* \en{graph search} avec $h = 0$, A* \en{tree search} avec $h = 0$
+        (A* avec $h = 0$, c'est UCS). Pas BFS (optimal seulement à coûts identiques), pas DFS.
+  \item \textbf{Q11} (plusieurs réponses) Il y a peut-être un but atteignable, peut-être pas : lesquels sont
+        \textbf{complets} ? \textbf{Seulement} A* \en{graph search} avec $h = 0$. Raison : sans \en{explored set},
+        un \en{tree search} sur un graphe avec cycles a un arbre infini ; sans but, il ne s'arrête jamais pour
+        répondre \og échec\fg{}. Le \en{graph search} développe chaque état au plus une fois (\ref{c2:treegraph},
+        \ref{c2:hc}).
+  \item \textbf{Q12} (une réponse) BFS : A \og\en{complete and optimal if step costs are identical}\fg{}
+        (\ref{c2:bfsprop}). B faux (sur un graphe infini, BFS reste complet si $b$ est fini), C faux (aucune
+        garantie de vitesse), D faux (mémoire $\bigO(b^{d})$ pour BFS, $\bigO(bm)$ pour DFS).
+\end{itemize}
+
+\smallskip\noindent
+\begin{minipage}[c]{0.27\linewidth}\centering
+\begin{tikzpicture}[>=Stealth,x=0.95cm,y=0.95cm]
+  \node[etat] (S) at (0,0) {S};
+  \node[etat] (A) at (-1,-1) {A};
+  \node[etat] (B) at (1,-1) {B};
+  \node[etat,double] (G1) at (-2,-2) {\scriptsize G1};
+  \node[etat] (C) at (0,-2) {C};
+  \node[etat,double] (G3) at (1,-2.4) {\scriptsize G3};
+  \node[etat,double] (G2) at (0,-3.4) {\scriptsize G2};
+  \draw[->] (S) -- node[cout,above left] {3} (A);
+  \draw[->] (S) -- node[cout,above right] {1} (B);
+  \draw[->] (A) -- node[cout,above left] {9} (G1);
+  \draw[->] (A) -- node[cout,above right] {4} (C);
+  \draw[->] (C) -- node[cout,below] {5} (G1);
+  \draw[->] (C) -- node[cout,right] {2} (G2);
+  \draw[->] (B) -- node[cout,right] {12} (G3);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.71\linewidth}
+\textbf{Q14} (plusieurs réponses) \og Quels buts \textbf{peuvent} être rendus ? Les égalités sur la \en{frontier}
+sont cassées au hasard.\fg{} Coûts : G1 = 12 (par A ou par C), G2 = 9, G3 = 13.
+\begin{itemize}[leftmargin=*]
+  \item \textbf{DFS : G1, G2, G3.} Selon l'ordre des enfants, DFS peut plonger vers chacun des trois buts
+        (G2 par $S, A, C, G2$ si C sort avant G1).
+  \item \textbf{BFS : G1, G3.} G1 et G3 sont à la profondeur 2, G2 à la profondeur 3 : un but de profondeur 2 sort
+        toujours avant G2.
+  \item \textbf{UCS : G2.} Le but de plus petit $g$ sort en premier, et il n'y a pas d'égalité : $9 < 12 < 13$.
+\end{itemize}
+\end{minipage}
+
+\smallskip
+Lignes \en{Greedy} et A* de Q14, Q6, Q13, Q15 : fiche C3. \textbf{Variantes probables} : dérouler un algorithme
+sur un petit graphe (fiche M1) ; Vrai/Faux sur une propriété \textbf{avec sa condition} (\ref{c2:tableau}) ;
+structure de la \en{frontier} ; état et taille d'un espace d'états (section 3).
+\end{examen}
+
+\begin{piege}
+\begin{itemize}
+  \item \textbf{\en{Node} et \en{state}} : un état peut apparaître dans plusieurs nœuds. Le \en{state space graph}
+        est fini alors que le \en{search tree} peut être infini.
+  \item \textbf{$d$, $m$, $\ell$} : BFS et IDS se mesurent avec $d$ (solution la moins profonde), DFS avec $m$
+        (profondeur maximale), \en{depth-limited} avec $\ell$. En général $d \le m$, et $m$ peut être infini.
+  \item \textbf{BFS optimal} : seulement à coûts identiques. \og Moins d'arcs\fg{} ne veut pas dire \og moins
+        cher\fg{} (fil rouge : 8 contre 7).
+  \item \textbf{IDS} relance DFS, pas BFS : il a les garanties de BFS et la mémoire de DFS.
+        \textbf{\en{Tree search}} : sans solution et avec des cycles, il ne termine pas (Q11).
+  \item \textbf{UCS} trie par le coût \textbf{cumulé} $g$, pas par le coût du dernier arc. Il lui faut des coûts
+        $\ge \varepsilon > 0$ pour être complet.
+  \item \textbf{But dans la \en{frontier} ne veut pas dire but trouvé} : on ne s'arrête que lorsqu'il en sort
+        (section 7).
+\end{itemize}
+\end{piege}
+
+\begin{liens}
+\begin{itemize}
+  \item \textbf{Fiche C1} : les hypothèses \ref{c2:hyp} sont des propriétés des environnements ; agent \en{goal-based}.
+  \item \textbf{Fiche C3} : \textsc{Best-First-Search} avec $f = g$ donne UCS, avec $f = h$ le \en{greedy search},
+        avec $f = g + h$ A*. UCS est A* avec $h = 0$. L'optimalité de UCS s'y démontre.
+  \item \textbf{Fiche M1} : dérouler DFS, BFS, UCS à la main, au format de Q14. \textbf{Fiche LAB12} : ces
+        algorithmes sur un labyrinthe. \textbf{Fiche C5} : le \en{backtracking search} des CSP est un DFS (annale Q28).
+        \textbf{Fiche P1} : \en{Tree of Thoughts} explore un arbre de \og\en{thoughts}\fg{} avec BFS ou DFS.
+\end{itemize}
+\end{liens}
+
+\end{document}

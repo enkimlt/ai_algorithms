@@ -1,0 +1,938 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+
+% ---------- macros locales (corrigé de l'examen blanc) ----------
+\newcommand{\club}{$\clubsuit$}
+\newcommand{\rev}[1]{\par\smallskip{\small\textit{À revoir : #1.}}\par}
+\tikzset{
+  st/.style={circle,draw,minimum size=7.2mm,inner sep=0pt,font=\small\bfseries},
+  goal/.style={st,double,double distance=1.2pt},
+  hn/.style={circle,draw,minimum size=9.5mm,inner sep=0pt,font=\scriptsize,align=center},
+  ed/.style={->,>=Stealth},
+  w/.style={font=\small,inner sep=2pt}}
+
+\begin{document}
+\fiche{EB26}{Corrigé de l'examen blanc 2026}{Mock exam 2026: answers and explanations}
+
+\textit{Sources : énoncé \texttt{exercices/EXAM\_BLANC\_2026.pdf} (sujet d'entraînement écrit pour la révision,
+\textbf{pas un sujet officiel}) ; format et barème de l'annale 2025 ; Lectures 2, 3, 4, 6 et 7-8 ; Yao et al.,
+\og Tree of Thoughts \fg{}, NeurIPS 2023. Les questions à déroulé (Q14, Q15, Q19, Q30 à Q32) ont été vérifiées
+par un script qui énumère tous les départages possibles.}
+
+\begin{methode}[Mode d'emploi]
+Fais d'abord le sujet seul, en 90 minutes, sans document ni calculatrice. Corrige ensuite avec la grille
+ci-dessous, puis lis la justification des questions ratées ou réussies en hésitant.
+
+\textbf{Barème} (40 points, celui de l'annale 2025) : Part 1 Required Reading 4 ; Part 2 Problem Formulation 3 ;
+Part 3 Search 10 ; Part 4 Local Search 8 ; Part 5 CSP 9 ; Part 6 MDP and RL 6.
+
+\textbf{Questions à trèfle} (\club) : zéro, une ou plusieurs bonnes réponses. Une case fausse annule une case
+juste, minimum 0 pour la question. Les réponses courtes se rédigent en anglais.
+\end{methode}
+
+\section*{Grille de réponses}
+{\small
+\begin{tabular}{@{}llp{5.6cm}@{\hspace{1.5em}}llp{5.6cm}@{}}
+\toprule
+Q & pts & Réponse & Q & pts & Réponse \\
+\midrule
+1 & 1 & B & 20 & 0,5 & Vrai \\
+2 & 1 & A & 21 & 0,75 & B \\
+3 & 1 & B & 22 & 0,75 & A \\
+4 & 1 & réponse courte & 23 & 0,75 & A \\
+5 & 3 & $\langle x, y, b, p_1,\dots,p_K\rangle$ ; $M N (B+1)\,2^K$ & 24 & 1,5 & réponse courte et dessin \\
+6 & 0,5 & Faux & 25 & 0,75 & C \\
+7 & 0,75 & Faux & 26 & 0,75 & Faux \\
+8 & 0,5 & Vrai & 27 & 0,5 & Vrai \\
+9 \club & 0,5 & A, D & 28 & 0,5 & Vrai \\
+10 \club & 0,75 & A, C, D & 29 & 1 & A--B, A--C, B--C, B--D, C--D \\
+11 \club & 0,5 & A, C, D & 30 \club & 2,5 & B : 2 et 3 ; C : 2 ; D : rien \\
+12 & 0,5 & B & 31 \club & 2 & A : 1 ; B : 3 ; C : rien ; D : 3 \\
+13 & 0,5 & B & 32 & 1 & variable B, valeur 2 \\
+14 \club & 3,5 & voir ci-dessous & 33 & 1 & B (2,5) \\
+15 & 2 & $h(B) = 6$ ; $h(D) \in [0, 5]$ ; $h(F) \in [4, 5]$ & 34 & 0,75 & Vrai \\
+16 & 0,75 & A & 35 & 1 & Faux \\
+17 \club & 0,75 & A, B & 36 & 1 & A \\
+18 & 0,75 & Faux & 37 & 0,75 & Vrai \\
+19 & 1,5 & (a) 3 ; (b) 9 ; (c) 12 & 38 & 0,75 & Faux \\
+ & & & 39 & 0,75 & A (must be known) \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+Q14 : DFS $G1, G2, G3$ ; BFS $G1$ ; UCS $G2$ ; Greedy $H1$ : $G2, G3$ ; Greedy $H2$ : $G1$ ; A* $H2$ : $G2$ ;
+A* $H3$ : $G3$.}
+
+% ==============================================================
+\section*{Part 1 : Required Reading (4 points)}
+
+\question{1}{Quel algorithme de recherche ToT utilise-t-il pour chacune des trois tâches ?}
+\begin{resultat}
+\textbf{B.} BFS pour Game of 24 et Creative Writing ; DFS pour Mini Crosswords.
+\end{resultat}
+Section 3, point 4 (\en{Search algorithm}) : BFS \og is used for Game of 24 and Creative Writing where the tree
+depth is limit ($T \le 3$), and initial thought steps can be evaluated and pruned to a small set ($b \le 5$) \fg{}.
+Section 4.3 : pour Mini Crosswords, \og we leverage a depth-first search (Algorithm 2) \fg{}. L'arbre y est plus
+profond (5 à 10 étapes, Table 1) et il faut revenir en arrière quand une grille devient impossible.
+\begin{itemize}
+  \item A inverse les deux algorithmes.
+  \item C est faux : les mots croisés utilisent DFS avec \en{pruning} et \en{backtracking}.
+  \item D est faux : A* et MCTS sont cités comme algorithmes \og more advanced \fg{} laissés \og for future
+        work \fg{} (section 3).
+\end{itemize}
+\rev{fiche P1, les quatre questions d'une instance de ToT}
+
+\question{2}{Game of 24 avec GPT-4 : taux de succès de CoT et de ToT ($b = 5$).}
+\begin{resultat}
+\textbf{A.} CoT : 4 \% ; ToT ($b = 5$) : 74 \%.
+\end{resultat}
+C'est la phrase de l'abstract et la Table 2. Les autres choix mélangent des chiffres vrais de la même table :
+\begin{center}\small
+\begin{tabular}{lccccc}
+\toprule
+Méthode & IO & CoT & CoT-SC ($k = 100$) & ToT ($b = 1$) & ToT ($b = 5$) \\
+Succès & 7,3 \% & \textbf{4,0 \%} & 9,0 \% & 45 \% & \textbf{74 \%} \\
+\midrule
+Méthode & IO + Refine ($k = 10$) & IO (best of 100) & CoT (best of 100) & & \\
+Succès & 27 \% & 33 \% & 49 \% & & \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item B donne IO (7,3 \%) et ToT avec $b = 1$ (45 \%).
+  \item C donne CoT-SC (9 \%) et \en{CoT best of 100} (49 \%), qui est un oracle et pas ToT.
+  \item D donne ToT avec $b = 1$ et ToT avec $b = 5$.
+\end{itemize}
+À noter : CoT (4 \%) fait moins bien que IO (7,3 \%) sur cette tâche.
+\rev{fiche P1, résultats de Game of 24}
+
+\question{3}{Quand le \og propose prompt \fg{} marche-t-il mieux que l'échantillonnage i.i.d. ?}
+\begin{resultat}
+\textbf{B.} Quand l'espace des \en{thoughts} est plus contraint (un mot, une ligne) : proposer plusieurs
+\en{thoughts} dans le même contexte évite les doublons.
+\end{resultat}
+Section 3, point 2 (\en{Thought generator}). Deux stratégies :
+(a) \en{sample} i.i.d. depuis un prompt CoT, utilisé pour Creative Writing, \og works better when the thought
+space is rich (e.g. each thought is a paragraph), and i.i.d. samples lead to diversity \fg{} ;
+(b) \en{propose} avec un \og propose prompt \fg{}, utilisé pour Game of 24 et Crosswords, \og works better when
+the thought space is more constrained (e.g. each thought is just a word or a line), so proposing different
+thoughts in the same context avoids duplication \fg{}.
+\begin{itemize}
+  \item A décrit la stratégie (a), pas le \og propose prompt \fg{}.
+  \item C est faux : la façon d'évaluer (\en{value} ou \en{vote}) est une autre question (point 3). Le papier ne
+        lie pas les deux choix.
+  \item D est faux : le \og propose prompt \fg{} sert avec BFS (Game of 24) et avec DFS (Crosswords).
+\end{itemize}
+\rev{fiche P1, génération et évaluation des \en{thoughts}}
+
+\question{4}{Réponse courte : pourquoi ajouter une recherche arborescente à un LM (System 1 / System 2) ?}
+\begin{resultat}
+\emph{A language model generates text token by token, from left to right, without exploring alternatives or
+revising earlier choices. This resembles the fast, automatic ``System~1''. It fails on tasks that need
+exploration or lookahead, or where the first decisions are pivotal. ToT adds a slow, deliberate ``System~2'':
+(1) it maintains and explores several alternatives (thoughts) instead of picking only one, and (2) it evaluates
+its current states with the LM itself, and looks ahead or backtracks to make more global decisions, by searching
+(BFS or DFS) a tree of thoughts.}
+\end{resultat}
+Sources : section 1 (\og The simple associative token-level choices of LMs are also reminiscent of
+``System 1'', and thus might benefit from augmentation by a more deliberate ``System 2'' planning process that
+(1) maintains and explores diverse alternatives for current choices instead of just picking one, and
+(2) evaluates its current status and actively looks ahead or backtracks to make more global decisions \fg{}) et
+conclusion de la section 6.
+
+Ce que le correcteur attend, en deux idées : le LM seul décide de gauche à droite, token par token, comme le
+System 1 ; ToT ajoute l'exploration de plusieurs alternatives et l'évaluation avec \en{lookahead} et
+\en{backtracking}, comme le System 2. Un chiffre à l'appui (section 4.1, \en{error analysis}) : environ 60 \%
+des échantillons CoT ont déjà échoué après la première étape au Game of 24.
+\rev{fiche P1, motivation du papier}
+
+\begin{examen}
+\textbf{Autres faits du papier qui peuvent tomber} (à savoir en anglais).
+\begin{itemize}
+  \item \textbf{Trois tâches} (abstract, Table 1) : Game of 24, Creative Writing, Mini Crosswords ($5 \times 5$).
+  \item \textbf{Quatre questions} d'une instance de ToT (section 3) : \en{thought decomposition} ; \en{thought
+        generator} (\en{sample} ou \en{propose}) ; \en{state evaluator} (\en{value} chaque état séparément, ou
+        \en{vote} entre états) ; \en{search algorithm} (BFS ou DFS).
+  \item \textbf{Heuristique} (section 3, point 3) : ni programmée (DeepBlue) ni apprise (AlphaGo) ; c'est le LM
+        qui raisonne sur les états. Game of 24 : \en{value} \og sure / maybe / impossible \fg{} ; Creative
+        Writing : \en{vote}.
+  \item \textbf{Creative Writing} (section 4.2) : score de cohérence 7,56 (ToT) contre 6,93 (CoT) et 6,19 (IO) ;
+        les humains préfèrent ToT dans 41 paires sur 100, CoT dans 21.
+  \item \textbf{Mini Crosswords} (Table 3) : mots corrects 60 \% (ToT) contre 15,6 \% (CoT) et 14 \% (IO) ;
+        4 grilles sur 20 résolues.
+  \item \textbf{Ablations} (section 4.3, Table 3) : sans \en{pruning} 41,5 \% de mots ; sans \en{backtracking}
+        20 \% de mots. Les deux mécanismes comptent. Avec l'oracle \og +best state \fg{} : 67,5 \%, 7 grilles sur 20.
+  \item \textbf{Quatre avantages} (fin de la section 3) : \en{generality} (IO, CoT, CoT-SC sont des cas
+        particuliers), \en{modularity}, \en{adaptability}, \en{convenience} (pas d'entraînement supplémentaire).
+  \item \textbf{Limites} (section 6) : inutile pour les tâches que GPT-4 réussit déjà ; seulement trois tâches
+        assez simples ; plus coûteux que l'échantillonnage (appels au LM) ; LM \og off-the-shelf \fg{}, sans
+        \en{fine-tuning}.
+\end{itemize}
+\end{examen}
+
+% ==============================================================
+\section*{Part 2 : Problem Formulation (3 points)}
+
+\question{5}{Drone d'inspection : représentation des états et taille de l'espace d'états.}
+\begin{resultat}
+(i) Un état est $\langle x, y, b, p_1, \dots, p_K \rangle$ : la position $(x, y)$ du drone, le niveau de
+batterie $b \in \{0, \dots, B\}$, et un booléen $p_i$ par cible (\og la cible $i$ est photographiée \fg{}).
+
+(ii) Taille : $M \times N \times (B+1) \times 2^K$.
+\end{resultat}
+Un état contient ce qui change pendant la recherche et ce dont on a besoin pour connaître les actions possibles
+et tester le but. Rien de plus.
+\begin{itemize}
+  \item \textbf{Position} : $M \times N$ valeurs. Elle décide des déplacements, de \en{photograph} et de
+        \en{recharge}.
+  \item \textbf{Batterie} : $B + 1$ valeurs, de 0 à $B$ inclus. Elle décide si le drone peut bouger.
+  \item \textbf{Cibles} : $K$ booléens, donc $2^K$ combinaisons. Il faut savoir \emph{lesquelles} sont faites :
+        le nombre de cibles faites ne suffit pas, il ne dit pas où aller.
+\end{itemize}
+Ce qu'on ne met \emph{pas} dans l'état : la position des cibles et de la base (fixes, elles font partie de la
+description du problème), le nombre d'actions déjà faites (c'est le \en{path cost}), le chemin parcouru.
+Le \en{goal test} est : tous les $p_i$ vrais et $(x, y)$ égal à la base.
+
+Comme dans l'annale ($M \times N \times 2 \times 2$ pour le labyrinthe), on compte tous les états
+représentables, même ceux que le drone ne peut pas atteindre.
+
+\begin{piege}
+\begin{itemize}
+  \item Écrire $B$ au lieu de $B + 1$ : le niveau 0 est un état.
+  \item Écrire $K$ ou $K + 1$ au lieu de $2^K$ : un booléen par cible, les combinaisons se multiplient.
+  \item Ajouter la position de la base ou des cibles : elles ne changent pas.
+\end{itemize}
+\end{piege}
+Dans le cours : le monde de l'aspirateur a $2 \times 2^2 = 8$ états (2 positions, 2 cases sales ou propres),
+Lecture 2, slides 21 à 24.
+\rev{fiche C2, formulation d'un problème de recherche ; fiche M1, taille de l'espace d'états}
+
+% ==============================================================
+\section*{Part 3 : Uninformed and Informed Search (10 points)}
+
+\question{6}{Si une heuristique est admissible, alors elle est consistante.}
+\begin{resultat}\faux.\end{resultat}
+C'est l'implication inverse qui est vraie : \en{consistency implies admissibility} (Lecture 3, slide 45).
+Contre-exemple du cours (Lecture 3, slides 39 à 41) : $h(A) = 4$, $h(C) = 1$, arc $A \to C$ de coût 1, puis
+$C \to G$ de coût 3. On a $h(A) = 4 \le \hstar(A) = 4$ : admissible. Mais $h(A) - h(C) = 3 > 1$ : pas consistante.
+Autre exemple : l'heuristique $H2$ de la question 14.
+\rev{fiche C3, admissibilité et consistance}
+
+\question{7}{Greedy best-first search est optimal dès que son heuristique est admissible.}
+\begin{resultat}\faux.\end{resultat}
+Greedy trie la \en{frontier} par $h(n)$ seul et ignore le coût déjà payé $g(n)$. Exemple du cours (Lecture 3,
+slides 15 à 18) : en Roumanie, avec la distance à vol d'oiseau (admissible), greedy renvoie un chemin de coût
+450 alors que l'optimal coûte 418. L'admissibilité garantit l'optimalité de A* (\en{tree search}), qui trie par
+$f = g + h$. Pas celle de greedy (slide 19 : \og Optimality: No \fg{}).
+\rev{fiche C3, greedy search}
+
+\question{8}{Iterative deepening search n'a besoin que d'une mémoire $O(bd)$.}
+\begin{resultat}\vrai.\end{resultat}
+IDS relance un DFS limité en profondeur avec une limite qui augmente. Sa mémoire est celle d'un DFS de
+profondeur $d$ : $O(bd)$, linéaire (Lecture 2, slides 96 et 97). Son temps est $O(b^d)$, comme BFS.
+\rev{fiche C2, iterative deepening search}
+
+\question{9 \club}{$h_1$ et $h_2$ admissibles : quelles heuristiques sont admissibles à coup sûr ?}
+\begin{resultat}
+\textbf{A} ($\max(h_1, h_2)$) et \textbf{D} ($h_1 / 2$).
+\end{resultat}
+Admissible veut dire $0 \le h(n) \le \hstar(n)$ pour tout $n$ (Lecture 3, slide 30).
+\begin{itemize}
+  \item A : le plus grand de deux nombres inférieurs à $\hstar(n)$ reste inférieur à $\hstar(n)$. C'est écrit dans
+        le cours : \og Max of admissible heuristics is admissible \fg{} (slide 50). Ce max domine $h_1$ et $h_2$.
+  \item D : $0 \le h_1(n)/2 \le h_1(n) \le \hstar(n)$. Admissible, mais moins informée que $h_1$.
+  \item B : faux. Si $h_1 = h_2 = \hstar$, la somme vaut $2\hstar > \hstar$ dès que $\hstar(n) > 0$.
+  \item C : faux pour la même raison ($2\hstar > \hstar$).
+  \item E : faux puisque A et D conviennent.
+\end{itemize}
+Seul A est un énoncé des slides. B, C et D se déduisent de la définition.
+\rev{fiche C3, admissibilité et dominance}
+
+\question{10 \club}{Graphe fini, toutes les actions coûtent 1, but atteignable : quels algorithmes sont optimaux ?}
+\begin{resultat}
+\textbf{A} (BFS), \textbf{C} (IDS) et \textbf{D} (UCS).
+\end{resultat}
+Quand chaque action coûte 1, le coût d'un chemin est sa profondeur. La solution la moins profonde est donc la
+moins chère.
+\begin{itemize}
+  \item A : BFS renvoie une solution de profondeur minimale. Optimal \og only if costs are all 1 \fg{}
+        (Lecture 2, slide 70). C'est le cas ici.
+  \item C : IDS est optimal \og if step cost = 1 \fg{} (slide 96).
+  \item D : UCS est optimal pour tous coûts positifs (slide 111). Avec des coûts égaux il se comporte comme BFS
+        (slide 102).
+  \item B : faux. DFS renvoie la solution \og leftmost \fg{}, sans regarder profondeur ni coût (slide 57).
+  \item E : faux. Greedy n'est pas optimal (Lecture 3, slide 19), même avec $h$ admissible (question 7).
+        Contre-exemple à coûts 1, construit pour ce corrigé : $S \to A \to G$ et $S \to B \to C \to G$ avec
+        $h(A) = 1$, $h(B) = h(C) = 0$. Greedy sort $B$, puis $C$, puis $G$ : coût 3 au lieu de 2.
+\end{itemize}
+\rev{fiche C2, tableau comparatif des algorithmes ; fiche C3, greedy search}
+
+\question{11 \club}{Espace d'états infini, $b$ fini, coûts $\ge \varepsilon > 0$, but à profondeur $d$ : quels
+algorithmes sont complets ?}
+\begin{resultat}
+\textbf{A} (BFS), \textbf{C} (IDS) et \textbf{D} (UCS).
+\end{resultat}
+\begin{itemize}
+  \item A : BFS explore niveau par niveau. Avec $b$ fini, chaque niveau est fini, il atteint donc la profondeur
+        $d$ (Lecture 2, slide 70 ; slide 115 : complet si $b$ est fini).
+  \item C : IDS essaie les limites 1, 2, \dots{} jusqu'à $d$. Chaque passe est finie (slide 96).
+  \item D : avec des coûts au moins égaux à $\varepsilon > 0$, il n'y a qu'un nombre fini de nœuds de coût
+        inférieur à $\Cstar$. UCS finit par sortir le but (slide 111).
+  \item B : faux. DFS peut suivre une branche infinie sans jamais revenir (slides 57 et 73 : \og incomplete if
+        there is an infinite branch in the search tree \fg{}).
+  \item E : faux. Avec $\ell < d$, les nœuds de profondeur $\ell$ sont traités comme sans successeur. Le but à
+        profondeur $d$ n'est jamais vu (slide 76 : une limite trop petite sacrifie la complétude).
+\end{itemize}
+\rev{fiche C2, complétude et ses hypothèses}
+
+\question{12}{Quelle ligne donne la bonne \en{frontier} pour DFS, BFS et UCS ?}
+\begin{resultat}
+\textbf{B.} DFS : LIFO stack ; BFS : FIFO queue ; UCS : priority queue ordonnée par $g(n)$.
+\end{resultat}
+Lecture 2, slides 44 (DFS), 59 (BFS) et 102 (UCS).
+\begin{itemize}
+  \item A échange DFS et BFS.
+  \item C : une \en{priority queue} ordonnée par $h(n)$, c'est greedy (Lecture 3, slide 12), pas UCS.
+  \item D : la \en{frontier} de BFS est une file FIFO et celle d'UCS une \en{priority queue}, pas l'inverse.
+\end{itemize}
+\rev{fiche C2, structure de la \en{frontier}}
+
+\question{13}{Quand A* doit-il s'arrêter pour rester optimal ?}
+\begin{resultat}
+\textbf{B.} Quand un nœud but est retiré de la \en{frontier}.
+\end{resultat}
+Lecture 3, slide 26 : \og Should we stop when we enqueue a goal? No: only stop when we dequeue a goal \fg{}.
+\begin{itemize}
+  \item A : faux. Un but peut être généré d'abord par un chemin cher. À la question 14, $G1$ entre dans la
+        \en{frontier} avec $f = 13$ dès qu'on développe $A$, alors que $G2$ coûte 8.
+  \item C : faux. Les buts ont $h = 0$ : c'est la même erreur que A.
+  \item D : faux. On n'attend pas que la \en{frontier} ne contienne que des buts, on s'arrête au premier but
+        qui en sort.
+\end{itemize}
+\rev{fiche C3, A* et sa condition d'arrêt}
+
+\question{14 \club}{Quels buts chaque algorithme peut-il renvoyer ?}
+
+\begin{minipage}[c]{0.5\linewidth}\centering
+\begin{tikzpicture}
+  \node[st]   (S)  at (0,0)       {S};
+  \node[st]   (A)  at (-1.5,-1.25) {A};
+  \node[st]   (B)  at (1.5,-1.25)  {B};
+  \node[goal] (G1) at (-3,-2.5)   {$G1$};
+  \node[st]   (C)  at (0,-2.5)    {C};
+  \node[st]   (D)  at (3,-2.5)    {D};
+  \node[goal] (G2) at (0,-3.95)   {$G2$};
+  \node[goal] (G3) at (3,-3.95)   {$G3$};
+  \draw[ed] (S) -- node[w,above left]{2} (A);
+  \draw[ed] (S) -- node[w,above right]{3} (B);
+  \draw[ed] (A) -- node[w,above left]{11} (G1);
+  \draw[ed] (A) -- node[w,above right]{3} (C);
+  \draw[ed] (B) -- node[w,above left]{1} (C);
+  \draw[ed] (B) -- node[w,above right]{5} (D);
+  \draw[ed] (C) -- node[w,right]{4} (G2);
+  \draw[ed] (D) -- node[w,right]{3} (G3);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.46\linewidth}\centering\small
+\begin{tabular}{ccccc}
+  \toprule
+  Nœud & $H1$ & $H2$ & $H3$ & $\hstar$ \\ \midrule
+  S & 7 & 7 & 7 & 8 \\
+  A & 6 & 2 & 6 & 7 \\
+  B & 4 & 5 & 4 & 5 \\
+  C & 3 & 4 & \textbf{9} & 4 \\
+  D & 3 & 1 & 2 & 3 \\
+  buts & 0 & 0 & 0 & 0 \\ \bottomrule
+\end{tabular}
+\end{minipage}
+
+\begin{resultat}
+DFS : $G1, G2, G3$ (cases A, B, C). \quad BFS : $G1$ (case F). \quad UCS : $G2$ (case H).
+
+Greedy $H1$ : $G2$ et $G3$ (cases K, L). \quad Greedy $H2$ : $G1$ (case N).
+
+A* $H2$ : $G2$ (case R). \quad A* $H3$ : $G3$ (case U).
+\end{resultat}
+
+\textbf{Avant de commencer.} Quatre chemins mènent à un but :
+$S\,A\,G1$ coûte 13 (profondeur 2) ; $S\,B\,C\,G2$ coûte 8 et $S\,A\,C\,G2$ coûte 9 (profondeur 3) ;
+$S\,B\,D\,G3$ coûte 11 (profondeur 3). Le but optimal est $G2$, de coût 8. La colonne $\hstar$ du tableau donne
+le vrai coût jusqu'au but le plus proche.
+
+Convention de l'énoncé : on teste le but quand le nœud \textbf{sort} de la \en{frontier} ; les égalités sont
+cassées au hasard, il faut donc envisager chaque ordre possible.
+
+\textbf{DFS : $G1$, $G2$, $G3$.} La \en{frontier} est une pile et l'ordre d'empilement des successeurs est
+quelconque. Chaque but peut sortir le premier :
+\begin{itemize}
+  \item $G1$ : on sort $S$, on sort $A$, on empile $C$ puis $G1$, on sort $G1$.
+  \item $G2$ : on sort $S$, on sort $A$, on empile $G1$ puis $C$, on sort $C$, on empile $G2$, on sort $G2$.
+  \item $G3$ : on sort $S$, on sort $B$, on empile $C$ puis $D$, on sort $D$, on empile $G3$, on sort $G3$.
+\end{itemize}
+Règle générale : DFS peut renvoyer tout but atteignable, il suffit d'empiler en dernier le prochain nœud du
+chemin voulu.
+
+\textbf{BFS : $G1$ seulement.} La \en{frontier} est une file : tous les nœuds de profondeur 2 sortent avant ceux
+de profondeur 3. À la profondeur 2 il y a $G1$, $C$ et $D$ : le seul but est $G1$. $G2$ et $G3$ sont à la
+profondeur 3 et sortiraient après. BFS renvoie le but le moins profond, ici le plus cher (13).
+
+\textbf{UCS : $G2$ seulement.} \en{Frontier} triée par $g$ :
+\begin{center}\small
+\begin{tabular}{ll}
+\toprule
+Nœud sorti ($g$) & \en{Frontier} après développement \\ \midrule
+$S$ (0) & $A$ 2, $B$ 3 \\
+$A$ (2) & $B$ 3, $C$ 5, $G1$ 13 \\
+$B$ (3) & $C$ 4, $C$ 5, $D$ 8, $G1$ 13 \\
+$C$ (4) & $C$ 5, $D$ 8, $G2$ 8, $G1$ 13 \\
+$C$ (5) & $D$ 8, $G2$ 8, $G2$ 9, $G1$ 13 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Il y a alors égalité entre $D$ (8) et $G2$ (8). Si $G2$ sort, il est renvoyé. Si $D$ sort d'abord, il ajoute
+$G3$ avec 11, puis $G2$ (8) sort. Dans les deux cas : $G2$, de coût 8. L'égalité ne change pas le but renvoyé.
+(En \en{graph search}, la ligne \og $C$ (5) \fg{} disparaît, le résultat est le même.)
+
+\textbf{Greedy $H1$ : $G2$ et $G3$.} \en{Frontier} triée par $h$ seul. On sort $S$ : $A$ (6), $B$ (4). On sort
+$B$ : $C$ (3), $D$ (3), $A$ (6). \textbf{Égalité} entre $C$ et $D$.
+Si $C$ sort : $G2$ (0) entre et sort aussitôt. Si $D$ sort : $G3$ (0) entre et sort aussitôt.
+$G1$ est impossible : $A$ (6) reste derrière.
+
+\textbf{Greedy $H2$ : $G1$ seulement.} On sort $S$ : $A$ (2), $B$ (5). On sort $A$ : $G1$ (0), $C$ (4), $B$ (5).
+On sort $G1$. Pas d'égalité. Greedy renvoie le pire but (coût 13) : $H2$ est admissible, et pourtant greedy n'est
+pas optimal (question 7).
+
+\textbf{A* $H2$ : $G2$ seulement.} $H2$ est admissible ($H2 \le \hstar$ partout) mais pas consistante : sur
+l'arc $S \to A$, $7 > 2 + 2$. \en{Frontier} triée par $f = g + h$ :
+\begin{center}\small
+\begin{tabular}{ll}
+\toprule
+Nœud sorti ($f = g + h$) & \en{Frontier} après développement \\ \midrule
+$S$ ($0 + 7 = 7$) & $A$ $2 + 2 = 4$ ; $B$ $3 + 5 = 8$ \\
+$A$ (4) & $B$ 8 ; $C$ $5 + 4 = 9$ ; $G1$ $13 + 0 = 13$ \\
+$B$ (8) & $C$ $4 + 4 = 8$ ; $C$ 9 ; $D$ $8 + 1 = 9$ ; $G1$ 13 \\
+$C$ (8) & $G2$ $8 + 0 = 8$ ; $C$ 9 ; $D$ 9 ; $G1$ 13 \\
+$G2$ (8) & but : on s'arrête \\
+\bottomrule
+\end{tabular}
+\end{center}
+Aucune égalité au moment des choix. A* renvoie $G2$ avec le coût optimal 8. $H2$ attire d'abord A* vers $A$
+($f = 4$), mais $G1$ ($f = 13$) ne sort jamais avant $G2$ : c'est l'optimalité de A* \en{tree search} avec une
+heuristique admissible (Lecture 3, slide 30).
+
+\textbf{A* $H3$ : $G3$ seulement.} $H3$ n'est pas admissible : $H3(C) = 9 > \hstar(C) = 4$.
+\begin{center}\small
+\begin{tabular}{ll}
+\toprule
+Nœud sorti ($f$) & \en{Frontier} après développement \\ \midrule
+$S$ (7) & $B$ $3 + 4 = 7$ ; $A$ $2 + 6 = 8$ \\
+$B$ (7) & $A$ 8 ; $D$ $8 + 2 = 10$ ; $C$ $4 + 9 = 13$ \\
+$A$ (8) & $D$ 10 ; $C$ 13 ; $G1$ 13 ; $C$ $5 + 9 = 14$ \\
+$D$ (10) & $G3$ $11 + 0 = 11$ ; $C$ 13 ; $G1$ 13 ; $C$ 14 \\
+$G3$ (11) & but : on s'arrête \\
+\bottomrule
+\end{tabular}
+\end{center}
+A* renvoie $G3$, de coût 11, alors que $G2$ coûte 8. La surestimation en $C$ a bloqué le bon chemin dans la
+\en{frontier} (Lecture 3, slide 29 : \og Inadmissible (pessimistic) heuristics break optimality by trapping good
+plans on the fringe \fg{}).
+
+Pour s'entraîner : A* avec $H1$ (consistante) renvoie $G2$.
+
+\begin{alerte}
+% À VÉRIFIER : les pseudo-codes BFS et DFS de la Lecture 2 (slides 56 et 69) testent le but à la génération du
+% nœud fils, alors que les traces des mêmes slides (54, 67), la slide 26 de la Lecture 3 et le corrigé officiel
+% de l'annale 2025 le testent à la sortie de la frontier.
+Les pseudo-codes de BFS et de DFS (Lecture 2, slides 56 et 69) testent le but quand le fils est \emph{généré}.
+Les traces du cours (slides 54 et 67), la règle de A* (Lecture 3, slide 26) et le corrigé de l'annale 2025
+le testent quand le nœud \emph{sort} de la \en{frontier}. L'énoncé fixe donc la convention de l'annale.
+Sur ce graphe, le script donne les mêmes réponses pour DFS et BFS avec les deux conventions, et les mêmes
+réponses pour les sept lignes en \en{tree search} et en \en{graph search}.
+\end{alerte}
+\rev{fiche M1, \og quels buts peuvent être renvoyés \fg{} ; fiche C2 (DFS, BFS, UCS) ; fiche C3 (greedy, A*)}
+
+\question{15}{Intervalles pour $h(B)$, $h(D)$, $h(F)$ : heuristique admissible et consistante.}
+
+\begin{center}
+\begin{tikzpicture}
+  \node[hn] (St) at (0,0)      {Start\\$h=9$};
+  \node[hn] (A)  at (2.4,1.45) {A\\$h=7$};
+  \node[hn,fill=yellow!30] (B)  at (2.4,0)    {B\\$h=6$};
+  \node[hn] (C)  at (2.4,-1.45){C\\$h=6$};
+  \node[hn,fill=yellow!30] (D)  at (5.0,1.45) {D\\$[0,5]$};
+  \node[hn] (E)  at (5.0,0)    {E\\$h=3$};
+  \node[hn,fill=yellow!30] (F)  at (5.0,-1.45){F\\$[4,5]$};
+  \node[hn] (G)  at (7.4,0)    {Goal\\$h=0$};
+  \draw[ed] (St) -- node[w,above left]{2} (A);
+  \draw[ed] (St) -- node[w,above]{4} (B);
+  \draw[ed] (St) -- node[w,below left]{3} (C);
+  \draw[ed] (A) -- node[w,right]{1} (B);
+  \draw[ed] (A) -- node[w,above]{9} (D);
+  \draw[ed] (B) -- node[w,above]{3} (E);
+  \draw[ed] (C) -- node[w,below]{2} (F);
+  \draw[ed] (F) -- node[w,right]{2} (E);
+  \draw[ed] (D) -- node[w,above right]{5} (G);
+  \draw[ed] (E) -- node[w,above]{4} (G);
+  \draw[ed] (F) -- node[w,below right]{7} (G);
+\end{tikzpicture}
+\end{center}
+\begin{resultat}
+$h(B) = 6$ \qquad $0 \le h(D) \le 5$ \qquad $4 \le h(F) \le 5$
+\end{resultat}
+Consistance : $h(n) \le c(n, n') + h(n')$ pour chaque arc $n \to n'$ (Lecture 3, slide 27). Pour un nœud $X$
+inconnu, chaque arc donne une borne :
+\begin{itemize}
+  \item un arc \textbf{entrant} $p \to X$ donne une borne \textbf{basse} : $h(X) \ge h(p) - c(p, X)$ ;
+  \item un arc \textbf{sortant} $X \to s$ donne une borne \textbf{haute} : $h(X) \le c(X, s) + h(s)$ ;
+  \item et $h(X) \ge 0$, comme toute heuristique du cours (Lecture 3, slides 9 et 30).
+\end{itemize}
+On prend le \emph{max} des bornes basses et le \emph{min} des bornes hautes.
+
+\textbf{Nœud $B$.} Entrants : Start ($9 - 4 = 5$) et $A$ ($7 - 1 = 6$), donc $h(B) \ge 6$.
+Sortant : $E$ ($3 + 3 = 6$), donc $h(B) \le 6$. Une seule valeur : $h(B) = 6$.
+
+\textbf{Nœud $D$.} Entrant : $A$ ($7 - 9 = -2$). Cette borne est négative, c'est $h \ge 0$ qui joue :
+$h(D) \ge 0$. Sortant : Goal ($5 + 0 = 5$), donc $h(D) \le 5$.
+
+\textbf{Nœud $F$.} Entrant : $C$ ($6 - 2 = 4$), donc $h(F) \ge 4$. Sortants : $E$ ($2 + 3 = 5$) et Goal
+($7 + 0 = 7$), donc $h(F) \le \min(5, 7) = 5$.
+
+\textbf{Vérifications.} Les arcs entre nœuds connus sont consistants : Start $\to A$ ($9 \le 2 + 7$),
+Start $\to C$ ($9 \le 3 + 6$), $E \to$ Goal ($3 \le 4$). L'admissibilité est alors automatique (consistante et
+$h(\text{Goal}) = 0$ entraînent admissible). On le contrôle : $\hstar(B) = 7$, $\hstar(D) = 5$, $\hstar(F) = 6$,
+et les trois intervalles sont en dessous. Les trois nœuds inconnus ne sont pas voisins entre eux : les
+intervalles sont indépendants.
+
+\begin{piege}
+\begin{itemize}
+  \item Écrire $-2 \le h(D) \le 5$ : une heuristique n'est jamais négative.
+  \item Pour $B$, oublier un des deux arcs entrants et écrire $5 \le h(B) \le 6$.
+  \item Pour $F$, prendre le plus grand des arcs sortants (7) au lieu du plus petit (5).
+  \item Inverser le sens : un arc entrant borne par en dessous, un arc sortant par au-dessus.
+\end{itemize}
+\end{piege}
+\rev{fiche M1, intervalles d'une heuristique ; fiche C3, admissibilité et consistance}
+
+% ==============================================================
+\section*{Part 4 : Local Search (8 points)}
+
+\question{16}{Quelle variante de hill climbing choisit au hasard parmi les mouvements qui montent ?}
+\begin{resultat}\textbf{A.} Stochastic hill climbing.\end{resultat}
+Tableau de la Lecture 4, slide 19 : \en{stochastic}, \og choose randomly from uphill moves \fg{}.
+\begin{itemize}
+  \item B : \en{first-choice} prend le premier voisin meilleur qu'il rencontre.
+  \item C : \en{random-restart} relance hill climbing plusieurs fois depuis des départs aléatoires.
+  \item D : \en{local beam search} garde $k$ états au lieu d'un seul.
+\end{itemize}
+\rev{fiche C4, variantes de hill climbing}
+
+\question{17 \club}{Simulated annealing en minimisation, $\Delta E = E_{\text{new}} - E_{\text{current}}$ :
+quelles affirmations sont vraies ?}
+\begin{resultat}\textbf{A} et \textbf{B}.\end{resultat}
+Lecture 4, slide 24 : $P(\text{accept}) = 1$ si $\Delta E \le 0$, et $e^{-\Delta E / T}$ si $\Delta E > 0$.
+\begin{itemize}
+  \item A : vrai. Une solution meilleure ou égale est toujours acceptée.
+  \item B : vrai. C'est la formule.
+  \item C : faux. Quand $T$ baisse, $\Delta E / T$ grandit et $e^{-\Delta E / T}$ diminue. \og As the temperature
+        decreases, the algorithm becomes more selective. \fg{}
+  \item D : faux. À $T$ fixé, plus la dégradation est grande, moins elle est acceptée :
+        $e^{-2/T} < e^{-1/T}$.
+  \item E : faux puisque A et B sont vraies.
+\end{itemize}
+Attention au signe : la slide 24 est écrite pour une minimisation. Pour une maximisation (slide 25, \og move to
+it for sure if it has higher value \fg{}), on accepte toujours si la valeur monte, et avec la même forme de
+probabilité si elle baisse.
+\rev{fiche C4, simulated annealing : température et probabilité d'acceptation}
+
+\question{18}{Les mouvements latéraux aléatoires suffisent pour sortir d'un \en{flat local maximum}.}
+\begin{resultat}\faux.\end{resultat}
+Lecture 4, slide 16 : \og Random sideways moves can escape from shoulders but they loop forever on flat
+maxima. \fg{} Un \en{shoulder} a une sortie qui monte, on finit par la trouver. Un \en{flat local maximum} n'en
+a pas : on tourne sur le plateau sans fin.
+\rev{fiche C4, plateaux : \en{shoulder} et \en{flat local maximum}}
+
+\question{19}{Hill climbing sur un paysage à 14 états : où s'arrête-t-on depuis $x = 5$, $x = 6$, $x = 12$ ?}
+\begin{resultat}
+(a) depuis $x = 5$ : arrêt en $x = 3$. \quad (b) depuis $x = 6$ : arrêt en $x = 9$. \quad
+(c) depuis $x = 12$ : arrêt en $x = 12$.
+\end{resultat}
+\begin{center}
+\begin{tikzpicture}[x=0.82cm,y=0.33cm]
+  \draw[gray!35,very thin] (0.5,0) grid (14.5,10);
+  \draw[->,>=Stealth] (0.5,0) -- (15.1,0) node[right,font=\small] {$x$};
+  \draw[->,>=Stealth] (0.5,0) -- (0.5,11) node[above,font=\small] {$f(x)$};
+  \foreach \x in {1,...,14} \node[below,font=\scriptsize] at (\x,0) {\x};
+  \foreach \y in {0,2,4,6,8,10} \node[left,font=\scriptsize] at (0.5,\y) {\y};
+  \draw[thick] (1,2)--(2,4)--(3,5)--(4,3)--(5,1)--(6,2)--(7,6)--(8,8)--(9,9)--(10,7)--(11,5)--(12,5)--(13,5)--(14,3);
+  \foreach \x/\y in {1/2,2/4,3/5,4/3,5/1,6/2,7/6,8/8,9/9,10/7,11/5,12/5,13/5,14/3}{
+    \fill (\x,\y) circle (1.7pt);
+    \node[above=1.5pt,font=\scriptsize,fill=white,inner sep=0.8pt] at (\x,\y) {\y};}
+  \draw[->,>=Stealth,red!75!black,thick] (4.85,0.6) -- (4.15,2.5);
+  \draw[->,>=Stealth,red!75!black,thick] (3.85,3.6) -- (3.2,4.6);
+  \node[red!75!black,font=\scriptsize] at (3,7.3) {local max};
+  \draw[->,>=Stealth,blue!70!black,thick] (6.25,2.3) -- (6.9,5.2);
+  \draw[->,>=Stealth,blue!70!black,thick] (7.25,6.2) -- (7.85,7.4);
+  \draw[->,>=Stealth,blue!70!black,thick] (8.25,7.9) -- (8.8,8.5);
+  \node[blue!70!black,font=\scriptsize] at (9,10.7) {global max};
+  \draw[green!40!black,thick] (12,5) circle (4pt);
+  \node[green!40!black,font=\scriptsize] at (12,2.8) {plateau : arrêt};
+\end{tikzpicture}
+\end{center}
+Règle : on compare l'état courant à ses deux voisins. On va vers le meilleur voisin s'il est strictement
+meilleur, sinon on s'arrête.
+\begin{itemize}
+  \item (a) $x = 5$ ($f = 1$) : voisins 4 ($f = 3$) et 6 ($f = 2$). Le meilleur est 4. En 4 : voisins 3
+        ($f = 5$) et 5 ($f = 1$), on va en 3. En 3 : voisins 2 ($f = 4$) et 4 ($f = 3$), aucun n'est meilleur.
+        \textbf{Arrêt en 3}, un maximum local ($f = 5$).
+  \item (b) $x = 6$ ($f = 2$) : voisins 5 ($f = 1$) et 7 ($f = 6$). On monte : $6 \to 7 \to 8 \to 9$. En 9 :
+        voisins 8 ($f = 8$) et 10 ($f = 7$). \textbf{Arrêt en 9}, le maximum global ($f = 9$).
+  \item (c) $x = 12$ ($f = 5$) : voisins 11 ($f = 5$) et 13 ($f = 5$). Aucun n'est strictement meilleur.
+        \textbf{Arrêt immédiat en 12}.
+\end{itemize}
+Deux remarques. Les états 5 et 6 sont voisins et mènent à deux sommets différents : hill climbing dépend
+beaucoup du point de départ (Lecture 4, slides 16 et 18). Le plateau 11, 12, 13 est un \en{shoulder} : depuis
+11, le voisin 10 ($f = 7$) est meilleur et on rejoint 9. Avec des mouvements latéraux, un départ en 12 pourrait
+glisser jusqu'à 11 puis monter. Les départs qui atteignent le maximum global sont 6, 7, 8, 9, 10 et 11.
+\rev{fiche C4, hill climbing et paysage d'états ; fiche M1, dérouler hill climbing sur une courbe}
+
+\question{20}{Roulette wheel selection : probabilité de sélection proportionnelle à la \en{fitness}.}
+\begin{resultat}\vrai.\end{resultat}
+Lecture 4, slide 57 : \og Parents are allocated space on the wheel in proportion to their fitness. \fg{}
+Conséquence : un individu faible garde une petite chance d'être choisi (slide 55). Défaut : si un individu a
+90 \% de la \en{fitness} totale, les autres ne sont presque jamais choisis. \en{Rank selection} corrige cela
+(slide 58).
+\rev{fiche C4, méthodes de sélection}
+
+\question{21}{Quel encodage pour un GA qui résout le TSP ?}
+\begin{resultat}\textbf{B.} Permutation encoding.\end{resultat}
+Une solution du TSP est un ordre de visite des villes : le chromosome est une permutation (Lecture 4, slides 45
+et 46).
+\begin{itemize}
+  \item A : \en{binary encoding} convient quand chaque bit dit \og pris ou non \fg{}, comme au \en{knapsack}
+        (slide 44).
+  \item C : \en{value encoding} sert pour des paramètres réels, par exemple les poids d'un réseau de neurones
+        (slide 47).
+  \item D : \en{tree encoding} sert pour des programmes ou des expressions (slide 49).
+\end{itemize}
+\rev{fiche C4, encodage d'un chromosome}
+
+\question{22}{À quoi sert l'élitisme ?}
+\begin{resultat}
+\textbf{A.} Recopier le ou les meilleurs chromosomes dans la génération suivante, pour ne pas perdre la
+meilleure solution trouvée.
+\end{resultat}
+Lecture 4, slide 59 : \og Elitism copies the best chromosome (or a few best chromosomes) from the previous
+generation into the new population \fg{}, car le \en{crossover} et la mutation risquent de le détruire.
+\begin{itemize}
+  \item B décrit \en{rank selection} (slide 58).
+  \item C décrit le remplacement \en{generational} (slide 70).
+  \item D décrit la mutation (slide 64).
+\end{itemize}
+\rev{fiche C4, sélection, remplacement et élitisme}
+
+\question{23}{Single-point crossover de 10110010 et 01101101 après le troisième bit.}
+\begin{resultat}\textbf{A.} \texttt{10101101} et \texttt{01110010}.\end{resultat}
+On coupe après le troisième bit : $P_1 = \texttt{101|10010}$ et $P_2 = \texttt{011|01101}$.
+Premier enfant : début de $P_1$, fin de $P_2$, soit \texttt{101} + \texttt{01101} = \texttt{10101101}.
+Second enfant : début de $P_2$, fin de $P_1$, soit \texttt{011} + \texttt{10010} = \texttt{01110010}.
+\begin{itemize}
+  \item B est le résultat d'une coupe après le cinquième bit.
+  \item C : ce sont les deux parents, sans croisement.
+  \item D : ce sont les parents avec tous les bits inversés. Inverser des bits relève de la mutation.
+\end{itemize}
+Lecture 4, slide 63.
+\rev{fiche C4, opérateurs de \en{crossover} et de mutation}
+
+\question{24}{Réponse courte et dessin : pourquoi simulated annealing sort d'un maximum local et pas hill
+climbing ?}
+\begin{resultat}
+\emph{Hill climbing only moves to a neighbour that is better than the current state. At a local maximum every
+neighbour is worse, so it stops there. Simulated annealing picks a random neighbour: it always accepts it if it
+is better, and it accepts a worse one with probability $e^{-\Delta E / T}$, where $\Delta E$ is the size of the
+loss. While the temperature $T$ is high, downhill moves are often accepted, so the search can go down into the
+valley and reach the slope of a higher peak. As $T$ decreases, bad moves become rare and the search settles on
+a peak.}
+\end{resultat}
+\begin{center}
+\begin{tikzpicture}
+  \draw[->,>=Stealth] (0,0) -- (8.2,0) node[below left,font=\small] {state};
+  \draw[->,>=Stealth] (0,0) -- (0,3.6) node[above right,font=\small] {value};
+  \draw[thick] plot[smooth,tension=0.6] coordinates
+    {(0.2,0.4) (1.2,1.3) (2.0,1.9) (2.8,1.4) (3.6,0.8) (4.4,1.3) (5.4,2.7) (6.1,3.2) (6.9,2.5) (7.8,1.0)};
+  \fill[red!75!black] (2.0,1.9) circle (2pt);
+  \node[font=\scriptsize,above] at (1.9,1.95) {local maximum};
+  \node[font=\scriptsize,above] at (6.1,3.2) {global maximum};
+  \draw[->,>=Stealth,red!75!black,thick] (2.15,2.05) to[bend left=25] (2.95,1.45);
+  \node[font=\scriptsize,red!75!black,align=left,anchor=west] at (0.3,3.05)
+    {downhill move:\\HC refuses it,\\SA accepts it with prob. $e^{-\Delta E/T}$};
+  \draw[->,>=Stealth,blue!70!black,thick,dashed] (3.7,0.65) to[bend right=20] (5.3,2.35);
+  \node[font=\scriptsize,blue!70!black] at (5.3,0.9) {then uphill};
+\end{tikzpicture}
+\end{center}
+Ce que le correcteur attend : (1) hill climbing refuse tout mouvement qui descend, il reste donc bloqué au
+maximum local ; (2) simulated annealing accepte parfois un mouvement qui descend, avec une probabilité qui
+dépend de $T$ ; (3) $T$ diminue avec le temps (\en{cooling schedule}) ; (4) un dessin avec deux sommets, le
+point de départ sur le plus bas et la flèche qui descend.
+
+Sources : Lecture 4, slide 22 (\og escape local maxima by allowing some bad moves but gradually decrease their
+size and frequency \fg{}), slides 23 à 25. Ce n'est pas une garantie : la convergence vers l'optimum n'est
+assurée que si $T$ décroît assez lentement (slide 27).
+\rev{fiche C4, simulated annealing ; fiche C4, défauts de hill climbing}
+
+% ==============================================================
+\section*{Part 5 : Constraint Satisfaction Problem (9 points)}
+
+\question{25}{Quelle heuristique choisit la valeur qui élimine le moins de valeurs chez les autres variables ?}
+\begin{resultat}\textbf{C.} Least constraining value (LCV).\end{resultat}
+Lecture 6, slide 38 : \og the one that rules out the fewest values in the remaining variables \fg{}. LCV ordonne
+les \emph{valeurs} d'une variable déjà choisie.
+\begin{itemize}
+  \item A : MRV choisit la \emph{variable} qui a le moins de valeurs légales (slide 33).
+  \item B : la \en{degree heuristic} choisit aussi une \emph{variable}, celle qui a le plus de contraintes avec
+        les variables restantes (slide 34).
+  \item D : \en{min-conflicts} est l'heuristique de la recherche locale sur une affectation complète (slide 73).
+\end{itemize}
+\rev{fiche C5, ordre des variables et des valeurs (MRV, degree, LCV)}
+
+\question{26}{Si forward checking ne vide aucun domaine, l'affectation partielle se prolonge en solution.}
+\begin{resultat}\faux.\end{resultat}
+Forward checking ne regarde que les voisins de la variable qu'on vient d'affecter. Il ne détecte pas tous les
+échecs inévitables (Lecture 6, slide 60 : NT et SA ont chacun \og blue \fg{} pour seule valeur et sont voisins,
+forward checking ne le voit pas). La question 30 en donne un exemple : après $A = 2$ aucun domaine n'est vide,
+et pourtant il n'existe aucune solution avec $A = 2$.
+\rev{fiche C5, forward checking et ses limites}
+
+\question{27}{La degree heuristic choisit la variable la plus contrainte par les variables restantes ; elle
+départage MRV.}
+\begin{resultat}\vrai.\end{resultat}
+Lecture 6, slides 34 à 36 : \og Tie-breaker among MRV variables \fg{}, \og choose the variable participating in
+the most constraints on remaining variables \fg{}. On applique MRV d'abord, la \en{degree heuristic} en cas
+d'égalité.
+\rev{fiche C5, MRV et degree heuristic}
+
+\question{28}{Arc consistency : si $X$ perd une valeur, tous les arcs $Z \to X$ doivent être revérifiés.}
+\begin{resultat}\vrai.\end{resultat}
+Lecture 6, slide 63 : \og If $X$ loses a value, all pairs $Z \to X$ need to be rechecked \fg{}. Une valeur de
+$Z$ pouvait n'être soutenue que par la valeur que $X$ vient de perdre. La question 31 le montre : $D = 3$ n'est
+éliminé qu'après que $B$ a perdu 3.
+\rev{fiche C5, arc consistency et AC-3}
+
+\medskip
+\textbf{Le puzzle (questions 29 à 32).} Variables $A, B, C, D$, domaines $\{1, 2, 3\}$. Les quatre phrases
+donnent cinq contraintes binaires :
+\[
+c_1 : B < A \qquad c_2 : D \le B \qquad c_3 : |C - D| = 1 \qquad c_4 : C \ne A \qquad c_5 : C \ne B .
+\]
+Le script trouve deux solutions : $(A, B, C, D) = (3, 1, 2, 1)$ et $(3, 2, 1, 2)$.
+
+\question{29}{Arêtes du graphe de contraintes.}
+
+\begin{minipage}[c]{0.3\linewidth}\centering
+\begin{tikzpicture}
+  \node[st,minimum size=8mm,font=\normalsize] (A) at (0,1.6) {A};
+  \node[st,minimum size=8mm,font=\normalsize] (B) at (2.4,1.6) {B};
+  \node[st,minimum size=8mm,font=\normalsize] (C) at (2.4,0) {C};
+  \node[st,minimum size=8mm,font=\normalsize] (D) at (0,0) {D};
+  \draw[thick] (A) -- (B);
+  \draw[thick] (B) -- (D);
+  \draw[thick] (C) -- (D);
+  \draw[thick] (A) -- (C);
+  \draw[thick] (B) -- (C);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.67\linewidth}
+\begin{resultat}
+Cinq arêtes : A--B, B--D, C--D, A--C, B--C. Pas d'arête A--D.
+\end{resultat}
+Une arête relie deux variables qui apparaissent dans une même contrainte (Lecture 6, slide 14).
+$c_1$ donne A--B ; $c_2$ donne B--D ; $c_3$ donne C--D ; la quatrième phrase contient deux contraintes
+binaires, $c_4$ (A--C) et $c_5$ (B--C).
+\end{minipage}
+
+\smallskip
+Piège : relier $A$ et $D$. On a bien $D \le B < A$, donc $D < A$ dans toute solution, mais ce n'est pas une
+contrainte de l'énoncé. Le graphe ne montre que les contraintes données. Les diagonales A--C et B--D se croisent
+sur le dessin : ce n'est pas un problème.
+\rev{fiche C5, constraint graph ; fiche M2, puzzle CSP}
+
+\question{30 \club}{Forward checking après $A = 2$ : valeurs éliminées.}
+\begin{resultat}
+Variable $B$ : 2 et 3 éliminés (cases B et C). \quad Variable $C$ : 2 éliminé (case E). \quad
+Variable $D$ : rien (aucune case).
+\end{resultat}
+Forward checking ne regarde que les voisins de la variable affectée (Lecture 6, slide 43). Les voisins de $A$
+sont $B$ et $C$.
+\begin{itemize}
+  \item $B$ : $c_1$ demande $B < A = 2$. Seul $B = 1$ reste. On élimine 2 et 3.
+  \item $C$ : $c_4$ demande $C \ne A = 2$. On élimine 2.
+  \item $D$ : $D$ n'est pas voisin de $A$. On n'élimine rien.
+\end{itemize}
+Domaines après forward checking : $B \in \{1\}$, $C \in \{1, 3\}$, $D \in \{1, 2, 3\}$.
+
+\begin{piege}
+Ne pas propager. Avec $B = \{1\}$, la contrainte $D \le B$ donnerait $D = 1$ et $C \ne B$ enlèverait 1 à $C$.
+C'est de l'\en{arc consistency}, pas du forward checking : $B$ n'est pas \emph{affecté}, son domaine est
+seulement réduit.
+\end{piege}
+Remarque : $A = 2$ est une impasse. $B = 1$ force $D = 1$, puis $c_3$ force $C = 2$, valeur déjà éliminée.
+Forward checking ne le voit pas, aucun domaine n'est vide. L'\en{arc consistency} le verrait. C'est
+l'illustration de la question 26.
+\rev{fiche M2, forward checking à la main ; fiche C5, filtrage}
+
+\question{31 \club}{Arc consistency sur le CSP complet : valeurs éliminées.}
+\begin{resultat}
+Variable $A$ : 1 (case A). \quad Variable $B$ : 3 (case F). \quad Variable $C$ : rien. \quad
+Variable $D$ : 3 (case L).
+\end{resultat}
+Un arc $X \to Y$ est consistant si chaque valeur de $X$ a au moins une valeur compatible dans le domaine de $Y$
+(Lecture 6, slide 61). Sinon on retire la valeur de $X$ et on revérifie les arcs qui pointent vers $X$.
+\begin{center}\small
+\begin{tabular}{llll}
+\toprule
+Arc & Contrainte & Valeur retirée & Raison \\ \midrule
+$A \to B$ & $B < A$ & $A = 1$ & aucun $B$ plus petit que 1 \\
+$B \to A$ & $B < A$ & $B = 3$ & aucun $A$ plus grand que 3 \\
+$D \to B$ & $D \le B$ & $D = 3$ & $B$ a perdu 3 : plus de $B \ge 3$ (\textbf{propagation}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+Tous les autres arcs sont consistants, on le vérifie avec les domaines réduits $A \in \{2, 3\}$,
+$B \in \{1, 2\}$, $D \in \{1, 2\}$ :
+\begin{itemize}
+  \item $C \to D$ et $D \to C$ ($|C - D| = 1$) : $C = 1$ va avec $D = 2$, $C = 2$ avec $D = 1$, $C = 3$ avec
+        $D = 2$ ; $D = 1$ va avec $C = 2$, $D = 2$ avec $C = 1$.
+  \item $C \to A$, $A \to C$, $C \to B$, $B \to C$ (contraintes $\ne$) : chaque domaine en face contient au
+        moins deux valeurs, il y en a toujours une différente.
+  \item $B \to D$ ($D \le B$) : $B = 1$ va avec $D = 1$, $B = 2$ avec $D = 1$.
+  \item $A \to B$ revérifié : $A = 2$ va avec $B = 1$, $A = 3$ avec $B = 1$.
+\end{itemize}
+Domaines finaux : $A \in \{2, 3\}$, $B \in \{1, 2\}$, $C \in \{1, 2, 3\}$, $D \in \{1, 2\}$.
+
+Trois remarques.
+\begin{itemize}
+  \item $D = 3$ n'est pas éliminé au premier passage : tant que $B$ contient 3, $D = 3$ a un support. Il faut
+        repasser sur $D \to B$ après le retrait de $B = 3$ (question 28). Le résultat final ne dépend pas de
+        l'ordre des arcs (vérifié sur 2000 ordres tirés au hasard).
+  \item $C$ ne perd rien. Une contrainte $\ne$ n'élimine une valeur que si le domaine d'en face est réduit à
+        cette seule valeur.
+  \item L'\en{arc consistency} ne résout pas le problème : $A = 2$ et $C = 3$ restent alors qu'ils ne sont dans
+        aucune solution. Il faut encore chercher (\en{backtracking}).
+\end{itemize}
+\rev{fiche M2, arc consistency à la main ; fiche C5, AC-3}
+
+\question{32}{Min-conflicts depuis $A = 3$, $B = 1$, $C = 1$, $D = 2$.}
+\begin{resultat}
+Variable réaffectée : $B$ (case B). \quad Nouvelle valeur : 2 (case F).
+\end{resultat}
+\textbf{Étape 1 : contraintes violées.} $c_1$ : $1 < 3$, respectée. $c_2$ : $D \le B$ s'écrit $2 \le 1$,
+\textbf{violée}. $c_3$ : $|1 - 2| = 1$, respectée. $c_4$ : $1 \ne 3$, respectée. $c_5$ : $C \ne B$ s'écrit
+$1 \ne 1$, \textbf{violée}.
+
+\textbf{Étape 2 : variables en conflit.} $c_2$ touche $B$ et $D$ ; $c_5$ touche $B$ et $C$. Les variables en
+conflit sont $B$, $C$ et $D$. $A$ n'est dans aucune contrainte violée. La première dans l'ordre alphabétique
+est $B$.
+
+\textbf{Étape 3 : valeur de $B$.} On compte les contraintes violées pour chaque valeur de $B$ (les contraintes
+qui contiennent $B$ sont $c_1$, $c_2$, $c_5$) :
+\begin{center}\small
+\begin{tabular}{ccccc}
+\toprule
+$B$ & $c_1$ : $B < 3$ & $c_2$ : $2 \le B$ & $c_5$ : $1 \ne B$ & Conflits \\ \midrule
+1 & oui & \textbf{non} & \textbf{non} & 2 \\
+2 & oui & oui & oui & \textbf{0} \\
+3 & \textbf{non} & oui & oui & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Le minimum est atteint pour $B = 2$, sans égalité. La nouvelle affectation $(3, 2, 1, 2)$ est une solution.
+
+Piège : répondre $A$ parce que c'est la première lettre. Min-conflicts choisit parmi les variables \emph{en
+conflit} (Lecture 6, slide 73 : \og randomly select any conflicted variable \fg{}, puis \og select new value
+that results in a minimum number of conflicts \fg{}).
+\rev{fiche M2, min-conflicts à la main ; fiche C5, recherche locale pour les CSP}
+
+% ==============================================================
+\section*{Part 6 : MDP and Reinforcement Learning (6 points)}
+
+\question{33}{Mise à jour de Q-learning : $Q(s, a) = 2$, $\alpha = 0{,}5$, $\gamma = 0{,}5$, $r = 1$,
+$Q(s', a_1) = 4$, $Q(s', a_2) = 0$.}
+\begin{resultat}\textbf{B.} $Q(s, a) = 2{,}5$.\end{resultat}
+Lecture 7-8, slide 77 :
+\begin{align*}
+\text{sample} &= r + \gamma \max_{a'} Q(s', a') = 1 + 0{,}5 \times 4 = 3, \\
+Q(s, a) &\leftarrow (1 - \alpha)\,Q(s, a) + \alpha \cdot \text{sample} = 0{,}5 \times 2 + 0{,}5 \times 3 = 2{,}5 .
+\end{align*}
+\begin{itemize}
+  \item A (1,5) : on a pris le min au lieu du max : sample $= 1 + 0 = 1$, puis $0{,}5 \times 2 + 0{,}5 \times 1$.
+  \item C (3) : c'est le sample seul. On a oublié la moyenne avec l'ancienne valeur.
+  \item D (5) : $r + \max = 1 + 4$, sans $\gamma$ ni moyenne.
+\end{itemize}
+\rev{fiche C6, Q-learning ; fiche M2, une mise à jour de Q-learning à la main}
+
+\question{34}{Avec $\gamma = 0{,}5$, l'utilité de la suite de récompenses 4, 2, 4 vaut 6.}
+\begin{resultat}\vrai.\end{resultat}
+Lecture 7-8, slide 40 : $U([s_0, s_1, s_2]) = R(s_0) + \gamma R(s_1) + \gamma^2 R(s_2)
+= 4 + 0{,}5 \times 2 + 0{,}25 \times 4 = 4 + 1 + 1 = 6$.
+Piège : oublier le carré donne $4 + 1 + 2 = 7$. La première récompense n'est pas actualisée.
+\rev{fiche C6, discount factor et utilité d'une suite}
+
+\question{35}{Q-learning ne converge vers la politique optimale que si l'agent choisit toujours l'action de plus
+grande Q-valeur.}
+\begin{resultat}\faux.\end{resultat}
+Lecture 7-8, slide 82 : \og Q-learning converges to optimal policy -- even if you're acting suboptimally! This
+is called off-policy learning. \fg{} Les conditions sont ailleurs : explorer assez, rendre le \en{learning
+rate} assez petit à la fin, sans le diminuer trop vite. Un agent toujours \en{greedy} n'explore pas : il peut
+ne jamais essayer la bonne action. C'est donc l'inverse de ce qu'il faut.
+\rev{fiche C6, propriétés de Q-learning (off-policy, exploration)}
+
+\question{36}{Quelle équation donne $\Qstar(s, a)$ en fonction de $\Vstar$ ?}
+\begin{resultat}
+\textbf{A.} $\Qstar(s, a) = \sum_{s'} T(s, a, s')\,[R(s, a, s') + \gamma \Vstar(s')]$.
+\end{resultat}
+Lecture 7-8, slide 43. Après avoir fait $a$ dans $s$, on arrive en $s'$ avec la probabilité $T(s, a, s')$ : on
+prend l'espérance de la récompense plus la valeur actualisée de l'état d'arrivée.
+\begin{itemize}
+  \item B : faux. On ne choisit pas l'état d'arrivée, c'est l'environnement qui le tire. Il faut une somme
+        pondérée, pas un max sur $s'$.
+  \item C : faux. La valeur future est celle de l'état d'arrivée $s'$, pas celle de $s$.
+  \item D : faux. Le max sur les actions donne $\Vstar(s) = \max_a \Qstar(s, a)$ (question 36 de l'annale 2025).
+        Dans $\Qstar(s, a)$ l'action $a$ est fixée.
+\end{itemize}
+Le cours écrit aussi l'équation de Bellman avec une récompense $R(s)$ (slide 48). C'est la même idée :
+\[ V(s) = R(s) + \gamma \max_a \sum_{s'} T(s, a, s')\,V(s') . \]
+\rev{fiche C6, équations de Bellman, $\Vstar$ et $\Qstar$}
+
+\question{37}{Policy evaluation : $N$ équations linéaires ; équations de Bellman : non linéaires à cause du max.}
+\begin{resultat}\vrai.\end{resultat}
+Lecture 7-8, slide 64 : \og policy evaluation is N linear equations in N unknowns, whereas the Bellman equation
+is N nonlinear equations in N unknowns \fg{}. Avec une politique fixée il n'y a plus de max :
+$\Vpi(s) = R(s) + \gamma \sum_{s'} T(s, \pi(s), s')\,\Vpi(s')$ est un système linéaire. C'est ce qui rend
+chaque passe de \en{policy evaluation} moins chère ($O(S^2)$ contre $O(S^2 A)$ pour \en{value iteration}).
+\rev{fiche C6, policy iteration : \en{policy evaluation} et \en{policy improvement}}
+
+\question{38}{En RL model-based, l'agent n'estime ni $T$ ni $R$ et apprend les Q-valeurs directement.}
+\begin{resultat}\faux.\end{resultat}
+La phrase décrit le \en{model-free} (Q-learning). Lecture 7-8, slide 71 : \en{model-based} veut dire
+\og learn the model, solve it, execute the solution \fg{} : on explore, on estime $T$ et $R$, puis on calcule la
+politique comme pour un MDP. \en{Model-free} : \og don't learn a model \fg{}, on apprend les Q-valeurs ou la
+politique à partir de l'expérience.
+\rev{fiche C6, model-based et model-free}
+
+\question{39}{Pour lancer value iteration ou policy iteration, $T$ et $R$\dots}
+\begin{resultat}\textbf{A.} \emph{must be known}.\end{resultat}
+Les deux algorithmes appliquent des mises à jour de Bellman qui contiennent $T(s, a, s')$ et la récompense
+(Lecture 7-8, slides 52 et 60). Ce sont des méthodes de planification par programmation dynamique : elles
+résolvent un MDP connu. Quand $T$ et $R$ sont inconnus, on est en \en{reinforcement learning} (slide 69) :
+il faut essayer les actions, par exemple avec Q-learning, qui remplace l'espérance sur $s'$ par une moyenne
+d'échantillons (slide 77).
+\rev{fiche C6, value iteration, policy iteration et passage au reinforcement learning}
+
+\begin{liens}
+\textbf{Où se gagnent les points.} Les déroulés à la main pèsent 13,5 points sur 40 : Q14 (3,5), Q15 (2),
+Q19 (1,5), Q29 à Q32 (6,5, avec le graphe). Ils se travaillent avec les fiches M1 et M2. Les Vrai/Faux et les
+QCM testent presque tous une hypothèse précise (\og si les coûts sont égaux \fg{}, \og si $b$ est fini \fg{},
+\og tree search \fg{} ou \og graph search \fg{}) : relire les tableaux comparatifs des fiches C2 et C3.
+La partie sur le papier (4 points) se prépare avec la fiche P1.
+\end{liens}
+
+\end{document}

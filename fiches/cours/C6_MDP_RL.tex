@@ -1,0 +1,738 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+% ---------- Macros locales à la fiche C6 (grilles du grid world) ----------
+% Case (ligne i, colonne j) comme dans le cours : i = 0 en haut, j = 0 à gauche.
+\newcommand{\gridbase}{\fill[green!22] (3,2) rectangle (4,3);\fill[red!22] (3,1) rectangle (4,2);%
+  \fill[black!45] (1,1) rectangle (2,2);\draw (0,0) grid (4,3);}
+\newcommand{\cell}[3]{\node at ({#2+0.5},{2.5-#1}) {#3};}
+\newcommand{\ra}{$\rightarrow$}
+\newcommand{\ua}{$\uparrow$}
+\newcommand{\la}{$\leftarrow$}
+\begin{document}
+\fiche{C6}{MDP et apprentissage par renforcement}{Markov Decision Processes and Reinforcement Learning}
+
+\textit{Source : Lecture 7-8 \og Introduction to Reinforcement Learning \fg{} (MDP and RL), slides 5 à 84.
+Le $\varepsilon$-greedy vient de l'énoncé du Lab 5. Les déroulés chiffrés sont vérifiés par script.}
+
+% =====================================================================
+\section*{1. Reinforcement learning : le cadre}
+
+\begin{definition}[Reinforcement learning, face au supervised learning]\label{def:rl}
+Le \en{reinforcement learning} (RL, apprentissage par renforcement) est une branche du machine learning.
+Un \en{agent} apprend par l'expérience, en interagissant avec un \en{environment} (slide 5).
+
+\smallskip
+{\small\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Supervised learning (SL)} & \textbf{Reinforcement learning (RL)}\\
+\midrule
+On ne peut pas agir sur l'environnement. & Les actions de l'agent changent les données qu'il recevra ensuite.\\
+On minimise l'erreur entre les \en{training data} et une \en{hypothesis function}. &
+On cherche à obtenir le plus de \en{reward} (\en{feedback}) possible.\\
+ & Les rewards sont souvent \textbf{retardés} (\en{delayed}) : l'agent vise un objectif de long terme.
+   Un coup qui semble sous-optimal peut mener à une position gagnante.\\
+\bottomrule
+\end{tabularx}}
+
+\smallskip
+Idée de base (slide 8) : l'utilité de l'agent est définie par la \en{reward function} ; il doit (apprendre à) agir
+pour \textbf{maximiser l'espérance des rewards} ; tout l'apprentissage repose sur des \textbf{échantillons observés}.
+Il apprend de bonnes \textbf{suites de décisions} sans savoir à l'avance comment le monde fonctionne (slides 10 à 13).
+\end{definition}
+
+\begin{definition}[Vocabulaire du RL, slide 6]\label{def:vocab}
+\leavevmode
+\begin{itemize}
+\item \textbf{Agent} : le programme qui apprend et qui décide. \textbf{Environment} : le lieu où il apprend et agit.
+\item \textbf{Action} : ce que fait l'agent quand il interagit avec l'environnement.
+\item \textbf{State} (état) : la situation courante de l'environnement, renvoyée à l'agent.
+\item \textbf{Reward} (récompense) : pour chaque action de l'agent, l'environnement renvoie un reward.
+\item \textbf{Policy} (politique) : le processus de décision de l'agent, qui associe une action à chaque situation.
+\item \textbf{Value function} : \og the value of the state change/reward \fg{} (formulation vague de la slide 6). Les
+  définitions précises sont $\Vstar$, $\Qstar$ (\ref{def:optq}) et $\Vpi$ (\ref{def:vpi}).
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Boucle agent-environnement, slide 7]\label{def:boucle}
+Le RL traite d'apprentissage et de décision orientés vers un but (\en{goal-directed}).\par
+\begin{minipage}[t]{0.58\linewidth}\vspace{0pt}
+À chaque pas $t$, l'agent :
+\begin{enumerate}
+\item perçoit l'état de l'environnement $S_t$ ;
+\item exécute une action $A_t$ sur l'environnement ;
+\item reçoit un reward \textbf{scalaire} $R_t$ (par exemple $-1$, $0$, $+1$) ;
+\item l'état de l'environnement a changé, l'agent reçoit la mise à jour.
+\end{enumerate}
+$t$ augmente de 1 à chaque pas de l'environnement.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.38\linewidth}\vspace{0pt}\centering
+\begin{tikzpicture}[>=Stealth,font=\small,
+  bx/.style={draw,rounded corners=2pt,minimum width=2.3cm,minimum height=0.6cm,fill=yellow!20}]
+\node[bx] (ag) at (0,1.5) {agent};
+\node[bx] (env) at (0,0) {environment};
+\draw[->,thick] (ag.east) -- ++(0.9,0) |- (env.east);
+\node[right] at (2.05,0.75) {$A_t$};
+\draw[->,thick] ([yshift=3pt]env.west) -- ++(-0.6,0) |- ([yshift=-3pt]ag.west);
+\draw[->,thick] ([yshift=-3pt]env.west) -- ++(-1.3,0) |- ([yshift=3pt]ag.west);
+\node[left] at (-2.45,0.75) {$S_t$};
+\node[right] at (-1.78,0.75) {$R_t$};
+\end{tikzpicture}
+
+\end{minipage}
+
+\smallskip
+Sur le schéma du cours, ce qui sort de l'environnement est noté $R_{t+1}$, $S_{t+1}$. Exemples de rewards (slide 9) :
+robot humanoïde, $+$ s'il avance, $-$ s'il tombe ; backgammon, $+/-$ pour une partie gagnée ou perdue.
+\end{definition}
+
+% =====================================================================
+\section*{2. Markov decision process (MDP)}
+
+\begin{definition}[MDP, slides 21 et 23]\label{def:mdp}
+Un \en{Markov decision process} (processus de décision markovien) est défini par :
+\begin{itemize}
+\item un ensemble d'états $s\in S$ et un ensemble d'actions $a\in A$ ;
+\item une \textbf{transition function} $T(s,a,s') = P(s'\mid s,a)$ : probabilité que $a$, exécutée dans $s$, mène à $s'$.
+  On l'appelle aussi \en{the model} ou \en{the dynamics} ;
+\item une \textbf{reward function} $R(s,a,s')$, \og sometimes just $R(s)$ \fg{} ;
+\item un \en{start state}, et peut-être un \en{terminal state}.
+\end{itemize}
+\og MDPs are \textbf{non-deterministic search problems} \fg{} : c'est un problème de search (fiche C2, formulation)
+où le résultat d'une action est aléatoire.
+\end{definition}
+
+\begin{propriete}[Propriété de Markov, slide 22]\label{prop:markov}
+\og Markov \fg{} signifie en général : sachant l'état présent, le futur et le passé sont indépendants.
+Pour un MDP : le résultat d'une action ne dépend \textbf{que de l'état courant}, pas de l'historique.
+C'est comme en search, où la \en{successor function} ne dépend que de l'état courant.
+\end{propriete}
+
+\begin{definition}[Search tree d'un MDP, q-state, transition, slide 28]\label{def:qstate}
+Chaque état d'un MDP projette un \en{search tree} à deux types de nœuds.\par
+\begin{minipage}[t]{0.60\linewidth}\vspace{0pt}
+\begin{itemize}
+\item $s$ est un \textbf{state} (triangle) : l'agent y choisit une action.
+\item $(s,a)$ est un \textbf{q-state} (cercle) : l'action est choisie, son résultat n'est pas encore connu.
+\item $(s,a,s')$ est une \textbf{transition}, de probabilité $T(s,a,s')=P(s'\mid s,a)$ et de reward $R(s,a,s')$.
+\end{itemize}
+Dans les formules (\ref{prop:relations}) : un \textbf{max} sur $a$ à chaque state, une \textbf{espérance} sur $s'$ à
+chaque q-state.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.36\linewidth}\vspace{0pt}\centering
+\begin{tikzpicture}[>=Stealth,font=\small,
+  st/.style={regular polygon,regular polygon sides=3,draw,fill=blue!30,inner sep=1.6pt},
+  qs/.style={circle,draw,fill=green!30,inner sep=2.6pt}]
+\node[st] (s) at (0,0) {};
+\node[qs] (q) at (-0.55,-1.1) {};
+\node[st] (sp) at (0,-2.2) {};
+\draw[->,thick] (s) -- node[right,inner sep=2pt]{$a$} (q);
+\draw[->,thick] (q) -- node[left,inner sep=2pt]{$(s,a,s')$} (sp);
+\draw[->,dashed] (s) -- ++(0.75,-0.7);
+\draw[->,dashed] (s) -- ++(1.4,-0.6);
+\draw[->,dashed] (q) -- ++(1.3,-0.75);
+\draw[->,dashed] (q) -- ++(1.9,-0.55);
+\node[right,blue!60!black] at (0.2,0.05) {$s$ : state};
+\node[left,green!40!black] at (-0.75,-1.1) {q-state $(s,a)$};
+\node[right,blue!60!black] at (0.2,-2.25) {$s'$};
+\end{tikzpicture}
+\end{minipage}
+\end{definition}
+
+\begin{exemple}[Grid world, slides 24 à 27]\label{ex:grid}
+L'agent vit dans une grille. État $s=(i,j)$, $0\le i\le 2$ la ligne, $0\le j\le 3$ la colonne. Les murs bloquent
+le passage.\par
+\begin{minipage}[t]{0.62\linewidth}\vspace{0pt}
+\begin{itemize}
+\item Diamant : reward $R((0,3))=+1$ et la partie se termine. Feu : $R((1,3))=-1$ et la partie se termine.
+\item \textbf{Deterministic grid world} : l'action réussit toujours.
+  \textbf{Stochastic grid world} (\og shaky actuators \fg{}) : l'agent va dans la direction voulue avec
+  probabilité $\mathbf{0{,}8}$, dévie à gauche avec probabilité $\mathbf{0{,}1}$, à droite avec probabilité
+  $\mathbf{0{,}1}$. S'il y a un mur dans la direction prise, il reste sur place.
+\item Rewards à chaque pas : un petit \textbf{living reward} (peut être négatif) ; les gros rewards arrivent à la fin
+  (bons ou mauvais). But : maximiser la somme des rewards.
+\end{itemize}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.35\linewidth}\vspace{0pt}\centering
+\begin{tikzpicture}[scale=1.1,>=Stealth,font=\footnotesize]
+\gridbase
+\cell{0}{3}{$+1$}\cell{1}{3}{$-1$}\cell{2}{0}{\textsc{start}}
+\fill[green!45!black] (2.5,0.4) circle (2pt);
+\draw[->,thick,green!45!black] (2.5,0.4) -- node[pos=0.8,right,inner sep=2pt]{$0{,}8$} (2.5,1.6);
+\draw[->,thick,green!45!black] (2.5,0.4) -- node[pos=0.8,above,inner sep=2pt]{$0{,}1$} (1.45,0.4);
+\draw[->,thick,green!45!black] (2.5,0.4) -- node[pos=0.8,above,inner sep=2pt]{$0{,}1$} (3.55,0.4);
+\foreach \j in {0,1,2,3} \node[font=\scriptsize] at (\j+0.5,3.2) {$j=\j$};
+\foreach \i in {0,1,2} \node[font=\scriptsize] at (-0.4,2.5-\i) {$i=\i$};
+\end{tikzpicture}
+
+{\footnotesize Action \en{Up} depuis $(2,2)$. Case grise : mur.}
+\end{minipage}
+\end{exemple}
+
+\begin{exemple}[Racing car, slides 29 à 31]\label{ex:racing}
+Une voiture robot veut aller loin, vite. Trois états : \textbf{Cool}, \textbf{Warm}, \textbf{Overheated}.
+Deux actions : \textbf{Slow}, \textbf{Fast}. \og Going faster gets double reward. \fg{}
+
+\smallskip
+\begin{minipage}[c]{0.45\linewidth}\small
+\begin{tabular}{@{}lllcc@{}}
+\toprule
+$s$ & $a$ & $s'$ & $T(s,a,s')$ & $R(s,a,s')$\\
+\midrule
+Cool & Slow & Cool & $1{,}0$ & $+1$\\
+Cool & Fast & Cool & $0{,}5$ & $+2$\\
+Cool & Fast & Warm & $0{,}5$ & $+2$\\
+Warm & Slow & Cool & $0{,}5$ & $+1$\\
+Warm & Slow & Warm & $0{,}5$ & $+1$\\
+Warm & Fast & Overh. & $1{,}0$ & $-10$\\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.53\linewidth}\raggedleft
+\begin{tikzpicture}[>=Stealth,font=\footnotesize,
+  st/.style={draw,thick,rounded corners=3pt,minimum width=1.2cm,minimum height=0.6cm,font=\small},
+  slow/.style={->,thick,blue!70!black},fast/.style={->,thick,red!75!black}]
+\node[st,fill=cyan!18] (C) at (0,0) {Cool};
+\node[st,fill=red!14] (W) at (3.3,0) {Warm};
+\node[st,fill=black!18] (O) at (6.3,0) {Overh.};
+\path[slow] (C) edge[loop below,min distance=8mm] node[below]{Slow : $1{,}0$ ; $+1$} (C);
+\path[fast] (C) edge[loop above,min distance=8mm] node[above]{Fast : $0{,}5$ ; $+2$} (C);
+\path[fast] (C) edge[bend left=14] node[above]{Fast : $0{,}5$ ; $+2$} (W);
+\path[slow] (W) edge[bend left=14] node[below]{Slow : $0{,}5$ ; $+1$} (C);
+\path[slow] (W) edge[loop above,min distance=8mm] node[above]{Slow : $0{,}5$ ; $+1$} (W);
+\path[fast] (W) edge node[above]{Fast : $1{,}0$} node[below]{$-10$} (O);
+\end{tikzpicture}
+\end{minipage}
+
+\smallskip
+Étiquette d'une flèche : action, probabilité, reward. Aucune flèche ne sort d'Overheated : c'est l'état terminal.
+Le reward dépend ici de l'\textbf{action} : il faut la forme $R(s,a,s')$.
+\og Racing search tree \fg{} (slide 31) : sous Cool, le q-state Slow a un successeur, le q-state Fast en a deux.
+\end{exemple}
+
+% =====================================================================
+\section*{3. Policy : la solution d'un MDP}
+
+\begin{definition}[Policy, slides 32 et 33]\label{def:policy}
+Une \textbf{policy} $\pi$ est le comportement de l'agent : elle dicte l'action à prendre dans \textbf{chaque} état
+possible. L'action recommandée dans $s$ est $\pi(s)$.
+\begin{itemize}
+\item \en{Deterministic policy} : $\pi(s)=a$, donc $\pi : S\to A$.
+  \en{Stochastic policy} : $\pi(a\mid s)=P[A_t=a\mid S_t=s]$.
+\item \textbf{Optimal policy} $\pistar : S\to A$ : celle qui \textbf{maximise l'utilité espérée} (\en{expected utility})
+  si on la suit. But d'un MDP : trouver $\pistar$.
+\end{itemize}
+\textbf{Pourquoi un plan ne suffit pas.} En search déterministe (fiches C2, C3), la solution est un plan : une suite
+d'actions du start au goal. Dans un MDP, l'aléa peut faire dévier l'agent, qui se retrouve dans un état non prévu.
+Aucune suite d'actions fixée ne résout le problème. Il faut la meilleure action dans \textbf{n'importe quel} état.
+\end{definition}
+
+% =====================================================================
+\section*{4. Utility et discount factor}
+
+\begin{definition}[Utility d'une suite d'états, slide 40]\label{def:utilseq}
+L'objectif d'un MDP est de maximiser le reward total sur un épisode : \og Total Reward = Utility \fg{}.
+\begin{itemize}
+\item \textbf{Additive rewards} : $U([s_0,s_1,s_2,\dots]) = R(s_0)+R(s_1)+R(s_2)+\cdots$
+\item \textbf{Discounted rewards} : $U([s_0,s_1,s_2,\dots]) = R(s_0)+\gamma R(s_1)+\gamma^2R(s_2)+\cdots$
+\end{itemize}
+où le \textbf{discount factor} $\gamma$ (facteur d'actualisation) est un nombre entre 0 et 1.
+\end{definition}
+
+\begin{propriete}[Rôle du discount factor, slides 38 à 40]\label{prop:gamma}
+\leavevmode
+\begin{itemize}
+\item \textbf{Pourquoi.} Il est raisonnable de maximiser la somme des rewards, et aussi de préférer un reward
+  maintenant à un reward plus tard. Solution : la valeur des rewards décroît exponentiellement. Un reward vaut $1$
+  maintenant, $\gamma$ au pas suivant, $\gamma^2$ dans deux pas.
+\item \og Un euro demain vaut moins qu'un euro aujourd'hui \fg{} (slide 39) : il achètera moins, le payeur peut faire
+  faillite. $\gamma$ modélise l'\textbf{incertitude} sur les rewards futurs promis.
+\item $\gamma$ \textbf{élevé} : l'agent valorise plus le futur. $\gamma$ \textbf{faible} : il privilégie l'immédiat.
+  $\gamma$ \textbf{proche de 0} : les rewards lointains sont jugés insignifiants. $\gamma=1$ : les discounted
+  rewards sont exactement les additive rewards.
+\end{itemize}
+Calcul type : rewards $1, 2, 3$ avec $\gamma=0{,}5$ donnent $1+0{,}5\times2+0{,}25\times3=2{,}75$ (contre $6$ en additif).
+\end{propriete}
+
+\begin{definition}[Utility d'un état et Q-value, première écriture, slides 35 et 36]\label{def:utilstate}
+L'utilité d'un état $U(s)$ est la somme de tous les rewards, présent et futurs, obtenus en partant de $s$,
+\textbf{si} l'on choisit la meilleure suite d'actions, \textbf{et} en moyenne sur tous les résultats possibles de
+ces actions. La \textbf{Q-value} (\en{action-value function}) $Q(s,a)$ est l'utilité espérée de l'action $a$ prise
+dans l'état $s$.
+\[ U(s)=R(s)+\max_a\sum_{s'}P(s'\mid s,a)\,U(s') \qquad\qquad Q(s,a)=R(s)+\sum_{s'}P(s'\mid s,a)\,U(s') \]
+Ces deux formules sont écrites \textbf{sans} $\gamma$ : voir l'encadré après \ref{thm:bellman}.
+\end{definition}
+
+% =====================================================================
+\section*{5. Quantités optimales et équations de Bellman}
+
+\begin{definition}[Optimal quantities et leurs relations, slides 43 et 47]\label{def:optq}\label{prop:relations}
+$\Vstar(s)=U^*(s)$ : utilité espérée en partant de $s$ et en agissant \textbf{de façon optimale}.
+$\Qstar(s,a)$ : utilité espérée en partant de $s$, en prenant d'abord l'action $a$, puis en agissant de façon
+optimale. $\pistar(s)$ : action optimale dans l'état $s$.
+\begin{align}
+\Vstar(s) &= \max_a \Qstar(s,a) \tag{R1}\label{eq:r1}\\
+\Qstar(s,a) &= \sum_{s'}T(s,a,s')\,\bigl[R(s,a,s')+\gamma\,\Vstar(s')\bigr] \tag{R2}\label{eq:r2}\\
+\pistar(s) &= \argmax_a \Qstar(s,a) \tag{R3}\label{eq:r3}
+\end{align}
+\eqref{eq:r3} est la \textbf{policy extraction} : avec les $\Qstar$, décider est \og completely trivial \fg{}, on prend
+l'action de plus grande Q-value. Avec seulement $\Vstar$, il faut un \en{one-step look-ahead} (slide 84), donc
+connaître $T$ et $R$ : $\pistar(s)=\argmax_a\sum_{s'}T(s,a,s')[R(s,a,s')+\gamma\Vstar(s')]$.
+\end{definition}
+
+\begin{theoreme}[Bellman equations, slides 43, 48, 51 et 54]\label{thm:bellman}
+Le cours écrit l'équation de Bellman sous deux formes.
+\begin{align}
+\text{reward sur la transition :}\quad
+\Vstar(s) &= \max_a\sum_{s'}T(s,a,s')\,\bigl[R(s,a,s')+\gamma\,\Vstar(s')\bigr] \tag{B1}\label{eq:b1}\\
+\text{reward sur l'état :}\quad
+\Vstar(s) &= R(s)+\gamma\max_a\sum_{s'}T(s,a,s')\,\Vstar(s') \tag{B2}\label{eq:b2}
+\end{align}
+\eqref{eq:b1} : reporter \eqref{eq:r2} dans \eqref{eq:r1} (slide 43, pseudo-code slide 53).
+\eqref{eq:b2} : slides 48, 51, 52, 54, 57, 64 (reward immédiat de l'état, plus utilité actualisée espérée de l'état
+suivant si l'agent choisit l'action optimale).
+\begin{itemize}
+\item \textbf{Quand coïncident-elles ?} Quand le reward ne dépend que de l'état que l'on quitte :
+  $R(s,a,s')=R(s)$ pour tous $a$, $s'$. Comme $\sum_{s'}T(s,a,s')=1$, \eqref{eq:b1} donne alors
+  $R(s)+\gamma\max_a\sum_{s'}T\,\Vstar(s')$, c'est-à-dire \eqref{eq:b2}. Si le reward dépend de l'action
+  (racing car), seule \eqref{eq:b1} s'applique.
+\item Relation de \en{one-step lookahead} entre utilités optimales : l'utilité d'un état n'est liée qu'à celle de
+  ses voisins (propriété de Markov). La résoudre donne aussi l'action optimale, donc la policy.
+\item C'est un système de $N$ équations \textbf{non linéaires} (à cause du max) à $N$ inconnues, les $V(s)$, où $N$
+  est le nombre d'états. Pas de solution en forme close : il faut une \textbf{méthode itérative} (slide 48).
+\end{itemize}
+\end{theoreme}
+
+% À VÉRIFIER : slides 35-36, U(s) = R(s) + max_a sum P(s'|s,a) U(s') et Q(s,a) = R(s) + sum P U(s') sans gamma ;
+%   slide 43 écrit Q*(s,a) = sum T [R(s,a,s') + gamma V*(s')] ; slides 48-54 : V(s) = R(s) + gamma max_a sum T V(s').
+% À VÉRIFIER : slide 52, figure étiquetée U_{k-1}(s) en haut et U_k(s') en bas, inverse de la formule V_k(s) <- V_{k-1}(s').
+% À VÉRIFIER : slides 60 et 62, policy improvement écrite argmax_a sum T V (sans R ni gamma) ; slide 65 : forme complète.
+% À VÉRIFIER : slide 33, « one-to-one mapping from states to actions » ; slide 83, inconnues = « (the policy) ».
+\begin{alerte}
+Les notations changent d'une slide à l'autre. À l'examen, la version du cours fait foi.
+\begin{itemize}
+\item \textbf{Slides 35 et 36} : $U$ au lieu de $V$, $P(s'\mid s,a)$ au lieu de $T(s,a,s')$, reward $R(s)$, et
+  \textbf{pas de} $\gamma$ (c'est \eqref{eq:b2} avec $\gamma=1$). La Q-value y est $Q(s,a)=R(s)+\sum_{s'}P\,U(s')$, alors
+  que la slide 43 écrit \eqref{eq:r2}. Version cohérente avec \eqref{eq:b2} :
+  $Q(s,a)=R(s)+\gamma\sum_{s'}T(s,a,s')V(s')$.
+\item \textbf{Slides 48, 51, 52, 57, 64} : la valeur optimale est notée $V(s)$ sans étoile. $U$ et $V$ désignent la
+  même chose (\og $\Vstar(s)=U^*(s)$ \fg{}, slide 43).
+\item \textbf{Slide 52} : la figure porte $U_{k-1}(s)$ en haut et $U_k(s')$ en bas, à l'inverse de la formule, qui
+  calcule $V_k(s)$ à partir de $V_{k-1}(s')$. Suivre la formule.
+\item \textbf{Slides 60 et 62} : la policy improvement est écrite $\argmax_a\sum_{s'}T(s,a,s')V^{\pi_i}(s')$, sans
+  reward ni $\gamma$. C'est correct seulement avec un reward $R(s)$ ; la slide 65 donne la forme générale.
+\item \textbf{Slide 33} : \og one-to-one mapping \fg{} veut dire \og une action par état \fg{}, pas \og injective \fg{}.
+  \textbf{Slide 83} : les inconnues de Bellman seraient \og the policy \fg{} ; la slide 48 dit les $V(s)$.
+\end{itemize}
+\end{alerte}
+
+\begin{exemple}[Grid world : $\Qstar$, $\Vstar$, $\pistar$, slides 44 à 47]\label{ex:gridopt}
+Valeurs \og after 100 iterations \fg{}. Dans chaque case, la slide 44 donne quatre Q-values (une par direction) ;
+$\Vstar$ est la plus grande, $\pistar$ est la direction correspondante.\par
+\begin{minipage}[t]{0.60\linewidth}\vspace{0pt}
+\begin{itemize}
+\item Case $(1,2)$ : $\Qstar=0{,}57$ (haut), $0{,}53$ (gauche), $0{,}30$ (bas), $-0{,}60$ (droite, vers le feu). Donc
+  $\Vstar=0{,}57$ et $\pistar=$ \en{Up}.
+\item Case $(2,1)$ : $0{,}43$ (gauche) contre $0{,}42$ (droite). La policy fait le grand tour par la gauche pour
+  éviter le feu.
+\end{itemize}
+Les slides ne donnent pas les paramètres. Le script retrouve toutes ces valeurs avec $\gamma=0{,}9$, bruit
+$0{,}8/0{,}1/0{,}1$ et living reward $0$ (hors slides). Contrôle :
+$\Qstar((0,2),\text{Right})=0{,}9\,(0{,}8\times1+0{,}1\times0{,}85+0{,}1\times0{,}57)\approx0{,}85$.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.37\linewidth}\vspace{0pt}\centering
+\begin{tikzpicture}[scale=1.08,font=\footnotesize]
+\gridbase
+\cell{0}{0}{\shortstack{$0{,}64$\\\ra}}\cell{0}{1}{\shortstack{$0{,}74$\\\ra}}\cell{0}{2}{\shortstack{$0{,}85$\\\ra}}
+\cell{0}{3}{$+1{,}00$}
+\cell{1}{0}{\shortstack{$0{,}57$\\\ua}}\cell{1}{2}{\shortstack{$0{,}57$\\\ua}}\cell{1}{3}{$-1{,}00$}
+\cell{2}{0}{\shortstack{$0{,}49$\\\ua}}\cell{2}{1}{\shortstack{$0{,}43$\\\la}}\cell{2}{2}{\shortstack{$0{,}48$\\\ua}}
+\cell{2}{3}{\shortstack{$0{,}28$\\\la}}
+\end{tikzpicture}
+
+{\footnotesize $\Vstar(s)$ et $\pistar(s)$ (slides 45 et 46)}
+\end{minipage}
+\end{exemple}
+
+% =====================================================================
+\section*{6. Value iteration}
+
+\begin{algorithme}[Value iteration, slides 49, 52 et 53]\label{alg:vi}
+Idée : calculer l'utilité de chaque état, puis s'en servir pour choisir une action optimale dans chaque état.
+Value iteration résout l'équation de Bellman \textbf{itérativement}. $V_k(s)$ est une estimation de $V(s)$.
+\begin{itemize}
+\item Départ : $V_0(s)=0$ pour tous les états.
+\item Itération $k$ : pour tout $s$,\quad
+  $V_k(s)=R(s)+\gamma\max_a\sum_{s'}T(s,a,s')\,V_{k-1}(s')$ \quad(forme \eqref{eq:b2}, slide 52),\\
+  ou $V_k(s)=\max_a\sum_{s'}T(s,a,s')\,[R(s,a,s')+\gamma V_{k-1}(s')]$ \quad(forme \eqref{eq:b1}, slide 53).
+\item Répéter jusqu'à convergence. À la fin, extraire la policy par \eqref{eq:r3}.
+\end{itemize}
+\begin{pseudocode}
+Require: initialize V arbitrarily (e.g. $V(s) := 0,\ \forall s \in S$)
+repeat
+    $\Delta := 0$
+    for each $s \in S$ do
+        $v := V(s)$
+        for each $a \in A(s)$ do
+            $Q(s,a) := \sum_{s'} T(s,a,s')\,\bigl(R(s,a,s') + \gamma V(s')\bigr)$
+        $V(s) := \max_a Q(s,a)$
+        $\Delta := \max(\Delta, |v - V(s)|)$
+until $\Delta < \sigma$                      (Value Iteration, Bellman 1957)
+\end{pseudocode}
+Arrêt quand aucune valeur n'a bougé de plus du seuil $\sigma$. Le pseudo-code met $V$ à jour \og en place \fg{}. À la
+main, on suit la slide 52 : \textbf{tous} les $V_k(s)$ se calculent avec les $V_{k-1}$.
+\end{algorithme}
+
+\begin{theoreme}[Convergence de value iteration, slide 54]\label{thm:vi}
+\og Value iteration will converge to \textbf{unique optimal values}. \fg{} Les approximations se raffinent vers les
+valeurs optimales. Les équations de Bellman \textbf{caractérisent} ces valeurs, value iteration les
+\textbf{calcule} : c'est une méthode de point fixe.
+La slide ne donne pas d'hypothèse sur $\gamma$ ; l'annale 2025 (Q37) précise : convergence garantie si
+$0<\gamma<1$. \emph{Hors cours} : la mise à jour de Bellman est alors une contraction de rapport $\gamma$ (l'écart
+à $\Vstar$ est multiplié par $\gamma$ au plus à chaque itération) ; avec $\gamma=1$, plus de garantie (\ref{ex:viracing}).
+\end{theoreme}
+
+\begin{propriete}[Value iteration : coût et lecture des $V_k$, slides 52, 54, 57 et 83]\label{prop:vi}
+\leavevmode
+\begin{itemize}
+\item \textbf{Complexité d'une itération : $\bigO(S^2A)$.} Pour chacun des $S$ états, chacune des $A$ actions, une somme
+  sur $S$ successeurs.
+\item Les $V_k$ se lisent comme des \en{time-limited values} : $V_k(s)$ est la valeur optimale s'il ne reste que $k$
+  pas (slide 83 : la valeur repose sur un lookahead de $k$ pas).
+\item \textbf{Problèmes} (slide 57) : c'est lent (on considère toutes les actions) ; le \og max \fg{} de chaque état
+  change rarement ; \og \textbf{policy may converge long before values do} \fg{} (l'argmax se stabilise avant les valeurs).
+\end{itemize}
+\end{propriete}
+
+\begin{exemple}[Deux itérations de value iteration sur le racing car]\label{ex:viracing}
+MDP de \ref{ex:racing}, forme \eqref{eq:b1}, $\gamma=1$, $V_0=0$ partout. Overheated est terminal : $V_k=0$.
+Ce déroulé n'est pas dans les slides ; il est vérifié par script.
+On note $Q_k(s,a)=\sum_{s'}T(s,a,s')[R(s,a,s')+\gamma V_{k-1}(s')]$, puis $V_k(s)=\max_aQ_k(s,a)$.
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & $k=1$ (avec $V_0$) & $k=2$ (avec $V_1$)\\
+\midrule
+$Q_k(\text{Cool},\text{Slow})$ & $1{,}0\,(1+0)=1$ & $1{,}0\,(1+2)=3$\\
+$Q_k(\text{Cool},\text{Fast})$ & $0{,}5\,(2+0)+0{,}5\,(2+0)=2$ & $0{,}5\,(2+2)+0{,}5\,(2+1)=3{,}5$\\
+$Q_k(\text{Warm},\text{Slow})$ & $0{,}5\,(1+0)+0{,}5\,(1+0)=1$ & $0{,}5\,(1+2)+0{,}5\,(1+1)=2{,}5$\\
+$Q_k(\text{Warm},\text{Fast})$ & $1{,}0\,(-10+0)=-10$ & $1{,}0\,(-10+0)=-10$\\
+\midrule
+$V_k(\text{Cool})$ ; $V_k(\text{Warm})$ & $\max(1\,;2)=\mathbf{2}$ ;\quad $\max(1\,;-10)=\mathbf{1}$ &
+  $\max(3\,;3{,}5)=\mathbf{3{,}5}$ ;\quad $\max(2{,}5\,;-10)=\mathbf{2{,}5}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{Policy extraite} : Fast dans Cool, Slow dans Warm, dès l'itération 1. La policy a convergé, pas les valeurs :
+avec $\gamma=1$, $V_3=(5\,;4)$, $V_4=(6{,}5\,;5{,}5)$, soit $+1{,}5$ par itération, sans fin (cas exclu par $0<\gamma<1$).
+
+\textbf{Avec $\gamma=0{,}5$.} $V_1$ est inchangé (car $V_0=0$). Puis
+$V_2(\text{Cool})=\max\bigl(1+0{,}5\times2\,;\;2+0{,}5\,(0{,}5\times2+0{,}5\times1)\bigr)=\max(2\,;2{,}75)=2{,}75$ et
+$V_2(\text{Warm})=\max\bigl(1+0{,}5\times1{,}5\,;-10\bigr)=1{,}75$. Les valeurs convergent vers
+$\Vstar(\text{Cool})=3{,}5$ et $\Vstar(\text{Warm})=2{,}5$. Contrôle par \eqref{eq:b1}, la moyenne de $3{,}5$ et
+$2{,}5$ valant $3$ : $2+0{,}5\times3=3{,}5$ et $1+0{,}5\times3=2{,}5$. Même policy optimale.
+\end{exemple}
+
+% =====================================================================
+\section*{7. Policy iteration}
+
+\begin{definition}[Fixed policy, $\Vpi$, policy evaluation, slides 58, 59 et 64]\label{def:vpi}
+Si l'on fixe une policy $\pi$, l'arbre se simplifie : \textbf{une seule action par état}, plus de max. La valeur
+dépend de la policy fixée.
+\begin{itemize}
+\item $\Vpi(s)$ : espérance du total des discounted rewards en partant de $s$ et en \textbf{suivant} $\pi$ (policy
+  en général non optimale). Relation récursive (\en{one-step look-ahead}, équation de Bellman pour $\pi$) :
+\begin{align}
+\Vpi(s)&=\sum_{s'}T(s,\pi(s),s')\,\bigl[R(s,\pi(s),s')+\gamma\,\Vpi(s')\bigr] \tag{E1}\label{eq:e1}\\
+\Vpi(s)&=R(s)+\gamma\sum_{s'}T(s,\pi(s),s')\,\Vpi(s') \tag{E2}\label{eq:e2}
+\end{align}
+(slide 59 pour \eqref{eq:e1}, slides 60, 61 et 64 pour \eqref{eq:e2} ; même lien qu'entre \eqref{eq:b1} et \eqref{eq:b2}).
+\item \textbf{Policy evaluation} : calculer $\Vpi$ pour tous les états. C'est un système de $N$ équations
+  \textbf{linéaires} à $N$ inconnues, alors que Bellman est \textbf{non linéaire}. \og Without the maxes, the Bellman
+  equations are just a linear system. \fg{}
+\item Deux façons : résoudre le système linéaire (slide 61), ou itérer \eqref{eq:e2} avec $V^\pi_{k+1}$ à gauche et
+  $V^\pi_k$ à droite jusqu'à convergence (slide 60). Coût : $\bigO(S^2)$ par itération.
+\item $\Qpi(s,a)$ : on prend $a$ dans $s$, puis on suit $\pi$ (slide 75, sans formule).
+\end{itemize}
+\end{definition}
+
+\begin{algorithme}[Policy iteration, slides 60, 63 et 65]\label{alg:pi}
+Partir d'une policy initiale $\pi_0$. Répéter jusqu'à ce que la policy converge :
+\begin{enumerate}
+\item \textbf{Policy evaluation} : calculer $V^{\pi_i}$, les utilités pour la policy fixée (pas les utilités
+  optimales), jusqu'à convergence.
+\item \textbf{Policy improvement} : mettre à jour la policy par one-step look-ahead, avec ces utilités convergées
+  (mais non optimales) comme valeurs futures :\\
+  $\pi_{i+1}(s)=\argmax_{a}\sum_{s'}T(s,a,s')\,[R(s,a,s')+\gamma\,V^{\pi_i}(s')]$ (slide 65).
+  Avec un reward $R(s)$, cela revient à $\argmax_a\sum_{s'}T(s,a,s')V^{\pi_i}(s')$ (slides 60 et 62).
+\end{enumerate}
+Arrêt : la policy ne change plus (\en{policy-stable}).
+\begin{pseudocode}
+Require: $V(s) \in \mathbb{R}$ and $\pi(s) \in A(s)$ arbitrarily for all $s \in S$
+{POLICY EVALUATION}
+repeat
+    $\Delta := 0$
+    for each $s \in S$ do
+        $v := V^{\pi}(s)$
+        $V(s) := \sum_{s'} T(s,\pi(s),s')\,\bigl(R(s,\pi(s),s') + \gamma V(s')\bigr)$
+        $\Delta := \max(\Delta, |v - V(s)|)$
+until $\Delta < \sigma$
+{POLICY IMPROVEMENT}
+policy-stable := true
+for each $s \in S$ do
+    $b := \pi(s)$
+    $\pi(s) := \arg\max_a \sum_{s'} T(s,a,s')\,\bigl(R(s,a,s') + \gamma \cdot V(s')\bigr)$
+    if $b \neq \pi(s)$ then policy-stable := false
+if policy-stable then stop; else go to POLICY EVALUATION   (Policy Iteration, Howard 1960)
+\end{pseudocode}
+Analogie du cours (slide 63) : l'évaluation trouve où la policy est sous-optimale, l'amélioration corrige.
+\end{algorithme}
+
+\begin{propriete}[Policy iteration : optimalité, comparaison avec value iteration, slides 60 et 66]\label{prop:pi}
+\leavevmode
+\begin{itemize}
+\item \og \textbf{It's still optimal!} \fg{} Policy iteration \og can converge (much) faster under some conditions \fg{}.
+  Les deux algorithmes \textbf{calculent la même chose} (toutes les valeurs optimales). Les deux sont des
+  \en{dynamic programs} pour résoudre un MDP.
+\item \textbf{Value iteration} : chaque itération met à jour les valeurs et, implicitement, la policy. On ne garde
+  pas la policy en mémoire, mais le max sur les actions la recalcule.
+\item \textbf{Policy iteration} : plusieurs passes mettent à jour les utilités à policy fixée. Chaque passe est rapide,
+  on ne considère qu'\textbf{une} action. Puis on choisit une nouvelle policy (étape lente, comme une passe de value
+  iteration). La nouvelle policy est \textbf{meilleure} (ou bien on a fini).
+\end{itemize}
+\end{propriete}
+
+\begin{exemple}[Policy iteration sur le grid world, slides 61 et 62]\label{ex:pigrid}
+Données du cours : \og loitering penalty \fg{} $R(s)=-0{,}04$ pour tout état non terminal ; policy initiale
+$\pi_0(s)=\text{Right}$ partout. Étape 1 : résoudre les équations linéaires \eqref{eq:e2} pour $V^{\pi_0}$.
+Étape 2 : $\pi_1(s)=\argmax_a\sum_{s'}T(s,a,s')V^{\pi_0}(s')$.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.82,font=\footnotesize]
+\begin{scope}
+\gridbase
+\foreach \i/\j in {0/0,0/1,0/2,1/0,1/2,2/0,2/1,2/2,2/3} {\cell{\i}{\j}{\ra}}
+\cell{0}{3}{$+1$}\cell{1}{3}{$-1$}
+\node at (2,3.3) {$\pi_0(s)$};
+\end{scope}
+\begin{scope}[xshift=5.2cm,font=\scriptsize]
+\gridbase
+\cell{0}{0}{$+0{,}50$}\cell{0}{1}{$+0{,}69$}\cell{0}{2}{$+0{,}74$}\cell{0}{3}{$+1$}
+\cell{1}{0}{$-0{,}65$}\cell{1}{2}{$-0{,}90$}\cell{1}{3}{$-1$}
+\cell{2}{0}{$-1{,}40$}\cell{2}{1}{$-1{,}44$}\cell{2}{2}{$-1{,}39$}\cell{2}{3}{$-1{,}40$}
+\node at (2,3.3) {$V^{\pi_0}(s)$};
+\end{scope}
+\begin{scope}[xshift=10.4cm]
+\gridbase
+\cell{0}{0}{\ra}\cell{0}{1}{\ra}\cell{0}{2}{\ra}\cell{0}{3}{$+1$}
+\cell{1}{0}{\ua}\cell{1}{2}{\ua}\cell{1}{3}{$-1$}
+\cell{2}{0}{\ua}\cell{2}{1}{\ra}\cell{2}{2}{\ua}\cell{2}{3}{\ua}
+\node at (2,3.3) {$\pi_1(s)$};
+\end{scope}
+\draw[->,very thick] (4.2,1.5) -- (5.0,1.5);
+\draw[->,very thick] (9.4,1.5) -- (10.2,1.5);
+\end{tikzpicture}
+\end{center}
+La slide ne donne pas $\gamma$ : le script retrouve ces valeurs avec $\gamma=1$ et le bruit $0{,}8/0{,}1/0{,}1$.
+\begin{itemize}
+\item \textbf{Une équation.} Case $(2,3)$, action Right : mur à droite (reste sur place, $0{,}8$), dévie en haut vers
+  le feu ($0{,}1$), dévie en bas dans le mur (reste, $0{,}1$). Donc $V=-0{,}04+0{,}9\,V+0{,}1\times(-1)$, soit
+  $V=-1{,}40$.
+\item \textbf{Une amélioration.} Case $(1,0)$ : Up donne $0{,}8\times0{,}50+0{,}2\times(-0{,}65)=0{,}27$ ; Right donne
+  $0{,}8\times(-0{,}65)+0{,}1\times0{,}50+0{,}1\times(-1{,}40)=-0{,}61$. Donc $\pi_1((1,0))=$ \en{Up}.
+\item \textbf{Suite} (hors slides, script) : la policy change encore deux fois ($\pi_2$, $\pi_3$), puis reste stable.
+  Policy finale : \ra\,\ra\,\ra{} en haut, \ua{} et \ua{} au milieu, \ua\,\la\,\la\,\la{} en bas. Value iteration donne la même.
+\end{itemize}
+\end{exemple}
+
+% =====================================================================
+\section*{8. Reinforcement learning : $T$ et $R$ inconnus}
+
+\begin{definition}[Le problème de RL, slides 69 et 70]\label{def:rlpb}
+On suppose toujours un MDP (états $S$, actions $A$, modèle $T$, reward $R$) et on cherche toujours une policy
+$\pi(s)$. \textbf{Nouveauté : on ne connaît ni $T$ ni $R$.} On ne sait pas quels états sont bons ni ce que font les
+actions. Il faut \textbf{essayer} des actions pour apprendre (\en{trial-and-error}) : l'agent n'observe que ce qui
+arrive pour les actions qu'il essaie. Image du cours : jouer au Solitaire sans le livre de règles.
+Value iteration et policy iteration, elles, ont besoin de $T$ et de $R$.
+\end{definition}
+
+\begin{definition}[Model-based et model-free, slides 71, 73 et 75]\label{def:mbmf}
+\leavevmode\par\nobreak\vspace{-2pt}
+{\small\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \textbf{Model-based} & \textbf{Model-free}\\
+\midrule
+Principe & \og Learn the model, solve it, execute the solution. \fg{} &
+  \og Learn values from experiences, use to make decisions. \fg{}\\
+On apprend & Le modèle : $T=P(s'\mid s,a)$ et $R(s,a,s')$, en explorant. Puis on calcule la policy
+  \og MDP-style \fg{}. &
+  Pas de modèle. Directement la value function (Q-value) ou la policy, par essais et erreurs.\\
+Quand & Marche bien si l'espace d'états est \textbf{petit}. & Marche mieux si l'espace d'états est \textbf{grand}.\\
+Algorithmes & Dyna-Q, Monte Carlo Tree Search, Planning by Dynamic Programming. &
+  Q-learning, SARSA, Actor-Critic, REINFORCE, Proximal Policy Optimization (PPO).\\
+\bottomrule
+\end{tabularx}}
+\end{definition}
+
+\begin{exemple}[Expected age, slide 72]\label{ex:age}
+But : l'âge moyen $E[A]$ des étudiants. Si $P(A)$ est \textbf{connue} : $E[A]=\sum_a P(a)\cdot a=0{,}35\times20+\cdots$
+Sinon, on collecte des échantillons $[a_1,a_2,\dots,a_N]$.
+\begin{itemize}
+\item \textbf{Model-based} : on estime d'abord le modèle, $\hat P(a)=\mathrm{num}(a)/N$, puis
+  $E[A]\approx\sum_a\hat P(a)\cdot a$. Ça marche parce qu'on finit par apprendre le bon modèle.
+\item \textbf{Model-free} : $E[A]\approx\frac1N\sum_i a_i$, sans estimer $P$. Ça marche parce que les échantillons
+  apparaissent avec les bonnes fréquences.
+\end{itemize}
+\end{exemple}
+
+\begin{remarque}[Direct evaluation, slide 76]\label{rem:direct}
+La slide donne ses qualités et ses défauts sans la définir. Hors cours (CS188) : on fixe une policy, on joue des
+épisodes et, pour chaque état, on moyenne les sommes de rewards actualisés observées à partir de cet état.
+\textbf{Bon} : facile à comprendre ; aucune connaissance de $T$, $R$ ; finit par calculer les bonnes valeurs
+moyennes avec de simples transitions échantillonnées. \textbf{Mauvais} : gaspille l'information sur les liens
+entre états ; chaque état est appris séparément ; donc l'apprentissage est long.
+\end{remarque}
+
+\begin{algorithme}[Q-learning, slides 77 et 81]\label{alg:ql}
+Q-learning est une \og \textbf{sample-based Q-value iteration} \fg{}. La Q-value est \og la qualité \fg{} de chaque action.
+La Q-value iteration serait
+$Q_{k+1}(s,a)=\sum_{s'}T(s,a,s')\,[R(s,a,s')+\gamma\max_{a'}Q_k(s',a')]$,
+mais on ne peut pas la calculer sans $T$ ni $R$. À la place, on calcule une moyenne au fil de l'eau :
+\begin{enumerate}
+\item recevoir une transition échantillonnée $(s,a,s',r)$ ; considérer l'ancienne estimation $Q(s,a)$ ;
+\item calculer la nouvelle estimation : $\textit{sample}=R(s,a,s')+\gamma\max_{a'}Q(s',a')$, où $R(s,a,s')$ est le
+  reward $r$ observé ;
+\item l'incorporer dans une moyenne glissante :
+  $\;Q(s,a)\leftarrow(1-\alpha)\,Q(s,a)+\alpha\cdot\textit{sample}$,\quad avec $0<\alpha<1$.
+\end{enumerate}
+$\alpha$ est le \textbf{learning rate} : il fixe à quel point la nouvelle information écrase l'ancienne valeur.
+Le pseudo-code du cours écrit la même mise à jour sous la forme $Q+\alpha\,(\textit{sample}-Q)$ :
+\begin{pseudocode}
+function QLEARNING(X, A, R, Y, Q)        (tabular Q-learning, called after (*each*) transition)
+Input: X is the last state, A is the last action, R is the immediate reward received,
+       Y is the next state, Q is the array storing the current action-value estimate
+1: $\delta \leftarrow R + \gamma \cdot \max_{a' \in \mathcal{A}} Q[Y,a'] - Q[X,A]$
+2: $Q[X,A] \leftarrow Q[X,A] + \alpha \cdot \delta$
+3: return Q
+\end{pseudocode}
+Si $s'$ est terminal, le terme $\max_{a'}Q(s',a')$ vaut $0$ (précisé dans le Lab 5, pas dans les slides).
+\end{algorithme}
+
+\begin{definition}[Q-table, slides 78 et 79]\label{def:qtable}
+Tableau qui stocke une Q-value par couple (state, action) ; la meilleure action d'un état est celle de plus
+grande Q-value. Boucle du cours : \en{Initialize Q-table} $\to$ \en{Perform an action} $\to$ \en{Measure reward}
+$\to$ \en{Update table}, \og until Q-table is ready \fg{}. Exemple : Tic-Tac-Toe, une ligne par (plateau, coup).
+\end{definition}
+
+\begin{propriete}[Propriétés de Q-learning, slides 73 et 82]\label{prop:ql}
+\leavevmode
+\begin{itemize}
+\item Q-learning est \textbf{model-free} : il n'apprend ni $T$ ni $R$.
+\item \og Amazing result \fg{} : Q-learning \textbf{converge vers la policy optimale, même si l'on agit de façon
+  sous-optimale}. C'est l'\textbf{off-policy learning} : apprendre la policy optimale sans la suivre (en explorant).
+\item Conditions (\en{caveats}) : il faut \textbf{explorer assez} ; il faut finir par rendre le learning rate
+  \textbf{assez petit}, mais \textbf{ne pas le diminuer trop vite}.
+\item \og Basically, in the limit, it doesn't matter how you select actions (!) \fg{}
+\end{itemize}
+\end{propriete}
+
+\begin{remarque}[D'où vient le $\varepsilon$-greedy]\label{rem:eps}
+Les slides disent \og explorer assez \fg{} sans dire comment : le pseudo-code de la slide 81 ne contient que la mise
+à jour, pas le choix de l'action. Le \textbf{$\varepsilon$-greedy} vient de l'énoncé du Lab 5 : avec probabilité
+$\varepsilon$, action au hasard (exploration) ; sinon, meilleure action de la Q-table (exploitation). Dans le lab,
+$\varepsilon$ part de $1$ et diminue après chaque épisode (fiche LAB5, Q-learning).
+\end{remarque}
+
+\begin{exemple}[Mises à jour Q-learning à la main]\label{ex:ql}
+Exemple construit pour la fiche, sur le racing car, dont l'agent ignore $T$ et $R$. Q-table initialisée à $0$,
+$\alpha=0{,}5$, $\gamma=1$. Trois transitions observées :
+\begin{enumerate}
+\item $(\text{Cool},\text{Fast},\text{Warm},r=+2)$ : $\textit{sample}=2+1\times\max\bigl(Q(\text{Warm},\text{Slow}),
+  Q(\text{Warm},\text{Fast})\bigr)=2+0=2$.\\
+  $Q(\text{Cool},\text{Fast})\leftarrow0{,}5\times0+0{,}5\times2=\mathbf{1}$.
+\item $(\text{Warm},\text{Slow},\text{Cool},+1)$ : $\textit{sample}=1+\max(0\,;1)=2$.
+  $Q(\text{Warm},\text{Slow})\leftarrow0{,}5\times0+0{,}5\times2=\mathbf{1}$.
+\item $(\text{Cool},\text{Fast},\text{Cool},+2)$ : $\textit{sample}=2+\max(0\,;1)=3$.
+  $Q(\text{Cool},\text{Fast})\leftarrow0{,}5\times1+0{,}5\times3=\mathbf{2}$.
+\end{enumerate}
+Une seule case change par transition. Le max porte sur les actions de l'état d'\textbf{arrivée} $s'$. Aucune
+probabilité n'est utilisée.
+\end{exemple}
+
+% =====================================================================
+\section*{9. Synthèse}
+
+\textbf{\og So you want to\dots \fg{} (slide 84).}
+\emph{Compute optimal values} : value iteration ou policy iteration.
+\emph{Compute values for a particular policy} : policy evaluation.
+\emph{Turn your values into a policy} : policy extraction (one-step lookahead).
+
+\smallskip
+{\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \textbf{Value iteration} & \textbf{Policy iteration} & \textbf{Q-learning}\\
+\midrule
+$T$, $R$ connus ? & Oui & Oui & \textbf{Non} : transitions observées\\
+Mis à jour & $V_k(s)$ pour tous les états ; policy implicite (max) &
+  $V^{\pi_i}$ (evaluation), puis la policy $\pi_{i+1}$ (improvement) & Une case $Q(s,a)$ de la Q-table par transition\\
+Coût par itération & $\bigO(S^2A)$ & Evaluation : $\bigO(S^2)$ par passe. Improvement : comme une passe de
+  value iteration & Un max sur les actions de $s'$ (hors cours : $\bigO(A)$)\\
+Garantie & Converge vers les valeurs optimales uniques ($0<\gamma<1$) & \og Still optimal \fg{}, parfois bien plus
+  rapide ; arrêt quand la policy est stable &
+  Policy optimale si exploration suffisante et $\alpha$ bien décroissant\\
+Modèle & Connu (rangé en model-based, slide 73) & Connu (idem) & \textbf{Model-free} : ni $T$ ni $R$\\
+On/off-policy & Sans objet (pas d'interaction) & Sans objet & \textbf{Off-policy}\\
+\bottomrule
+\end{tabularx}}
+
+\begin{examen}
+\textbf{Annale 2025, Part 6 \og MDP and RL \fg{} (6 points, Q33 à Q39).}
+\begin{itemize}
+\item \textbf{Q33} (QCM, 1 pt). Policy fixée $\pi$ : que garantir entre $\Qpi$ et $\Qstar$ ? Réponse :
+  $\Qpi(s,a)\le\Qstar(s,a)$ pour tous $s,a$. Raison : après $a$, $\Qstar$ suit $\pistar$, qui maximise l'utilité
+  espérée ; aucune policy ne fait mieux. Égalité seulement si $\pi$ est optimale.
+\item \textbf{Q34} (V/F). \og Si l'on change seulement $R$, la policy optimale reste la même \fg{} : \faux.
+  Contre-exemple : dans le racing car, remplacer le reward $-10$ de (Warm, Fast) par $+10$ ; alors $\pistar(\text{Warm})$
+  passe de Slow à Fast (script, $\gamma=0{,}5$). Changer $R$ change ce que la policy maximise.
+\item \textbf{Q35} (V/F, 1 pt). \og Diminuer $\gamma$ pousse l'agent à préférer le court terme \fg{} : \vrai{}
+  (\ref{prop:gamma}).
+\item \textbf{Q36} (QCM, 1 pt). Lien entre $\Vstar$ et $\Qstar$ : $\Vstar(s)=\max_a\Qstar(s,a)$ \eqref{eq:r1}.
+  Distracteurs : $\min_a$, $\argmax_a$ (qui donne une action, pas une valeur), $\sum_a$.
+\item \textbf{Q37} (V/F). \og Value iteration converge à coup sûr si $0<\gamma<1$ \fg{} : \vrai{} (\ref{thm:vi}).
+  \textbf{Q39}. Q-learning est une approche \textbf{model-free} (\ref{def:mbmf}).
+\item \textbf{Q38} (V/F). \og Les policies de value iteration sont supérieures à celles de policy iteration \fg{} : \faux.
+  Les deux calculent les mêmes valeurs optimales, donc une policy optimale (\ref{prop:pi}).
+\end{itemize}
+\textbf{Variantes probables.} Une ou deux itérations de value iteration (\ref{ex:viracing}) ; une mise à jour
+Q-learning (\ref{ex:ql}) ; lire la policy dans des Q-values ; Vrai/Faux sur linéaire ou non linéaire, $\bigO(S^2A)$,
+off-policy, rôle de $\gamma$ et de $\alpha$ ; définir model-based et model-free.
+\end{examen}
+
+\begin{piege}
+\begin{itemize}
+\item \textbf{max et argmax.} $\max_a\Qstar(s,a)$ est une valeur ($\Vstar$) ; $\argmax_a\Qstar(s,a)$ est une action
+  ($\pistar$).
+\item \textbf{$\Vstar$ et $\Vpi$.} $\Vpi$ évalue une policy donnée (pas de max, système linéaire). $\Vstar$ est la
+  valeur de la meilleure policy (max, non linéaire). Policy evaluation n'est pas value iteration.
+\item \textbf{Forme de Bellman.} Regarder si l'énoncé donne $R(s)$ ou $R(s,a,s')$. Ne pas oublier $\gamma$, ni de
+  pondérer chaque $s'$ par $T(s,a,s')$. Toutes les valeurs $V_k$ se calculent avec $V_{k-1}$.
+\item \textbf{$\gamma$ et $\alpha$.} $\gamma$ petit : court terme. $\alpha$ est le learning rate, pas le discount factor.
+\item \textbf{Q-learning.} Le max porte sur les actions $a'$ de l'état suivant $s'$, pas sur l'action réellement
+  jouée ensuite : c'est ce qui le rend off-policy. \textbf{Model-free} ne veut pas dire \og sans MDP \fg{} : il y a
+  toujours un MDP, mais $T$ et $R$ sont inconnus et on ne cherche pas à les estimer.
+\item \textbf{Arrêt.} Value iteration s'arrête sur les valeurs, policy iteration sur la policy.
+  \textbf{Plan} : une suite d'actions. \textbf{Policy} : une action pour chaque état.
+\end{itemize}
+\end{piege}
+
+\begin{liens}
+\textbf{Fiche C1} (agents) : boucle agent-environnement, utilité espérée.
+\textbf{Fiche C2} (formulation, search) : un MDP est un search problem non déterministe ; la solution n'est plus un
+plan mais une policy.
+\textbf{Fiche LAB5} (Frozen Lake) : value iteration, policy iteration, Q-learning avec $\varepsilon$-greedy.
+\textbf{Fiche M2} : MDP à la main.
+\textbf{Fiche P1} (Tree of Thoughts) : recherche guidée par une évaluation des états, idée voisine d'une value
+function, sans être du RL.
+\end{liens}
+
+\end{document}

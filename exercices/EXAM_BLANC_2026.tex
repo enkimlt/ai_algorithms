@@ -1,0 +1,553 @@
+% ==============================================================
+%  Mock exam 2026 -- Artificial Intelligence Algorithms (ESILV A4)
+%  Written for revision, NOT an official paper.
+%  Same structure and marking scheme as the 2025 final exam
+%  (exercices/EXAM_2025_AI_Algorithms_correction.pdf).
+%  Answers: fiches/corriges/EXAM_BLANC_2026_corrige.tex
+%  Every worked question (Q14, Q15, Q19, Q30-Q32) was checked by a script
+%  (kept outside the repository).
+% ==============================================================
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=1.7cm,top=2.1cm,bottom=1.6cm,headsep=14pt]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{multicol,array,booktabs}
+\usepackage[inline]{enumitem}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\setlength{\multicolsep}{2pt}
+\emergencystretch=2em
+\pagestyle{fancy}\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[C]{\small\textsc{Mock exam, written for revision, not an official paper}}
+\fancyfoot[C]{\small\thepage}
+
+% ---------- points, checkboxes, questions ----------------------
+\definecolor{ptsred}{rgb}{0.75,0.10,0.15}
+\newcommand{\pts}[1]{{\color{ptsred}\textbf{[#1]}}}
+\newcommand{\cb}[1]{\tikz[baseline=(b.base)]\node[draw,line width=0.4pt,inner sep=1pt,
+  minimum width=1.1em,minimum height=1.1em,font=\footnotesize](b){#1};}
+\newcommand{\cbfilled}{\tikz[baseline=(b.base)]\node[draw,fill=black,inner sep=1pt,
+  minimum width=1.1em,minimum height=1.1em,font=\footnotesize](b){\phantom{A}};}
+\newcommand{\cbcrossed}{\tikz[baseline=(b.base)]{\node[draw,line width=0.4pt,inner sep=1pt,
+  minimum width=1.1em,minimum height=1.1em,font=\footnotesize](b){\phantom{A}};
+  \draw (b.north west)--(b.south east) (b.north east)--(b.south west);}}
+\newcommand{\club}{$\clubsuit$}
+
+\newcounter{q}
+% \Q : ordinary question ; \Qc : question marked with a club
+\newcommand{\Q}{\par\addvspace{7pt}\noindent\refstepcounter{q}\textbf{Q~\theq.}\hspace{0.8em}}
+\newcommand{\Qc}{\par\addvspace{7pt}\noindent\refstepcounter{q}\textbf{Q~\theq.~\club}\hspace{0.5em}}
+% choices : \begin{choices}[number of columns]
+\newcommand{\ncols}{1}
+\newenvironment{choices}[1][1]{\renewcommand{\ncols}{#1}%
+  \ifnum\ncols>1 \begin{multicols}{\ncols}\fi
+  \begin{enumerate}[label=\protect\cb{\Alph*},leftmargin=2.4em,labelsep=0.45em,itemsep=2pt,topsep=2pt,parsep=0pt]}
+  {\end{enumerate}\ifnum\ncols>1 \end{multicols}\fi}
+% True / False question : \TF{points}{statement}
+\newcommand{\TF}[2]{\par\addvspace{6pt}\noindent\refstepcounter{q}%
+  \makebox[3.4em][l]{\textbf{Q~\theq.}}%
+  \begin{minipage}[t]{0.63\linewidth}\leavevmode\pts{#1} #2\end{minipage}\hfill
+  \begin{minipage}[t]{0.27\linewidth}\raggedleft\leavevmode\cb{A}\hspace{0.6em}True\hspace{2.2em}\cb{B}\hspace{0.6em}False\end{minipage}\par}
+% dotted answer lines
+\newcommand{\answerlines}[1]{\par\foreach \i in {1,...,#1}{\noindent\makebox[\linewidth]{\dotfill}\par\vspace{5pt}}}
+% inline choice : \ich{letter}{text}
+\newcommand{\ich}[2]{\mbox{\cb{#1}\hspace{0.45em}#2}}
+\newcommand{\answerbox}[1]{\fbox{\rule{0pt}{1.25em}\hspace{#1}}}
+\newcommand{\partie}[1]{\par\addvspace{12pt}{\Large\bfseries #1}\par\nopagebreak\vspace{2pt}}
+
+% ---------- graph styles ----------------------------------------
+\tikzset{
+  st/.style={circle,draw,minimum size=7.2mm,inner sep=0pt,font=\small\bfseries},
+  goal/.style={st,double,double distance=1.2pt},
+  hn/.style={circle,draw,minimum size=9.5mm,inner sep=0pt,font=\scriptsize,align=center},
+  ed/.style={->,>=Stealth},
+  w/.style={font=\small,inner sep=2pt}}
+
+\begin{document}
+
+\begin{center}
+  {\large\bfseries Mock Final Exam (December 2026): Artificial Intelligence Algorithms}
+\end{center}
+\vspace{-4pt}
+
+\begin{multicols}{2}
+\small\itshape
+\begin{itemize}[leftmargin=1.2em,itemsep=0pt,topsep=0pt]
+  \item \textbf{Duration:} 90 minutes. \textbf{Total:} 40 points.
+  \item No documents or calculators are allowed.
+  \item Answer on this paper, in the boxes and on the dotted lines. Answers written elsewhere or crossed out
+        are not graded. If an answer is ambiguous or a box is not completely filled, the grading follows
+        the worst interpretation.
+  \item Questions marked with \club{} may have \textbf{zero, one, or multiple} correct answers. All other
+        questions have exactly one correct answer.
+  \item For questions with multiple answers, checking an incorrect box cancels out a correct answer.
+        However, the minimum score for a question is 0.
+  \item \textbf{Important:} for square checkboxes, you must \textbf{completely fill} the box; otherwise,
+        it will not be counted.
+\end{itemize}
+\end{multicols}
+\vspace{-2pt}
+\begin{center}\small\bfseries\itshape
+  \cbfilled\ \ Selected boxes must be completely filled.\hspace{3.5em}
+  \cbcrossed\ \ Do not do this, it will be graded as incorrect.
+\end{center}
+
+% ==============================================================
+\partie{Part 1: Required Reading [4 pts]}
+{\small\itshape Paper: S.~Yao et al., ``Tree of Thoughts: Deliberate Problem Solving with Large Language
+Models'', NeurIPS 2023.}
+
+\Q \pts{1pt} In the experiments of the paper, which search algorithm does Tree of Thoughts (ToT) use for each
+of the three tasks?
+\begin{choices}
+  \item Depth-first search (DFS) for Game of 24 and Creative Writing; breadth-first search (BFS) for Mini Crosswords.
+  \item BFS for Game of 24 and Creative Writing; DFS for Mini Crosswords.
+  \item BFS for the three tasks.
+  \item A* for Game of 24; Monte Carlo tree search (MCTS) for Creative Writing and Mini Crosswords.
+\end{choices}
+
+\Q \pts{1pt} On Game of 24 with GPT-4, which success rates does the paper report for chain-of-thought (CoT)
+prompting and for ToT with a breadth of $b = 5$?
+\begin{choices}[2]
+  \item CoT: 4\,\%; ToT: 74\,\%
+  \item CoT: 7.3\,\%; ToT: 45\,\%
+  \item CoT: 9\,\%; ToT: 49\,\%
+  \item CoT: 45\,\%; ToT: 74\,\%
+\end{choices}
+
+\Q \pts{1pt} The paper considers two strategies to generate candidate thoughts from a state: sampling
+i.i.d.\ thoughts from a CoT prompt, or proposing thoughts sequentially with a ``propose prompt''. According to
+the authors, when does the ``propose prompt'' work better?
+\begin{choices}
+  \item When the thought space is rich (each thought is a paragraph), because i.i.d.\ samples lead to diversity.
+  \item When the thought space is more constrained (each thought is just a word or a line), because proposing
+        different thoughts in the same context avoids duplication.
+  \item When the states are evaluated by a vote across states rather than by an independent value.
+  \item When the search algorithm is DFS rather than BFS.
+\end{choices}
+
+\Q \pts{1pt} The authors relate language models to the ``System~1'' / ``System~2'' distinction of dual-process
+models of human cognition. What is their rationale for adding a tree search on top of a language model, rather
+than letting it generate the answer from left to right? Be brief and precise in your answer.
+\answerlines{6}
+
+\newpage
+% ==============================================================
+\partie{Part 2: Problem Formulation [3 pts]}
+
+\Q \textbf{Inspection drone.} A drone inspects a field represented as a grid of size $M \times N$. It must
+photograph $K$ given cells (the \emph{targets}, whose positions are fixed and known) and then come back to its
+\emph{base} cell.
+
+\begin{minipage}[t]{0.66\linewidth}
+At each time step, the drone can either move one cell up, down, left or right (it cannot leave the grid), or
+take a photograph (only if it is on a target that has not been photographed yet), or recharge (only if it is on
+the base). The battery level is an integer between $0$ and $B$: a move consumes one unit, a photograph consumes
+nothing, recharging puts the level back to $B$, and the drone cannot move when the level is $0$. Neither the
+targets nor the base can move. Your goal is to find a plan that photographs the $K$ targets and brings the drone
+back to the base, using as few actions as possible.
+
+\medskip
+(i) \pts{2pt} Give a suitable representation of the states in this search problem.
+\answerlines{2}
+(ii) \pts{1pt} What is the size of the state space?
+\answerlines{1}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.3\linewidth}
+\vspace{2pt}\centering
+\begin{tikzpicture}[scale=0.62]
+  \fill[gray!25] (0,0) rectangle (1,1);
+  \draw[gray!70] (0,0) grid (6,4);
+  \draw[thick] (0,0) rectangle (6,4);
+  \node[font=\scriptsize\bfseries] at (0.5,0.5) {B};
+  \foreach \x/\y in {1.5/3.5,4.5/2.5,5.5/0.5}
+    \node[font=\scriptsize\bfseries] at (\x,\y) {T};
+  \node[circle,draw,thick,inner sep=1.2pt,font=\scriptsize\bfseries] at (2.5,1.5) {D};
+\end{tikzpicture}\\[2pt]
+{\footnotesize Example with $M = 6$, $N = 4$, $K = 3$:\\ drone (D), base (B), targets (T).}
+\end{minipage}
+
+% ==============================================================
+\partie{Part 3: Uninformed and Informed Search [10 pts]}
+
+\TF{0.5pt}{If a heuristic is \textbf{admissible}, then it is also \textbf{consistent}.}
+\TF{0.75pt}{Greedy best-first search always returns an optimal solution when its heuristic is admissible.}
+\TF{0.5pt}{Iterative deepening search only needs $O(bd)$ memory, where $b$ is the branching factor and $d$ the
+depth of the shallowest solution.}
+
+\Qc \pts{0.5pt} Let $h_1$ and $h_2$ be two \textbf{admissible} heuristics for the same search problem. Which
+of the following heuristics are guaranteed to be admissible?
+\par\vspace{2pt}\hspace{1em}\ich{A}{$\max\bigl(h_1(n), h_2(n)\bigr)$}\hfill\ich{B}{$h_1(n) + h_2(n)$}\hfill
+\ich{C}{$2\,h_1(n)$}\hfill\ich{D}{$h_1(n)/2$}\hfill\ich{E}{None of the above}\hspace{1em}\par
+
+\Qc \pts{0.75pt} Consider a \emph{finite} state space graph in which \emph{every action costs 1} and a goal
+state is reachable. Which algorithms are guaranteed to return an \textbf{optimal} (lowest-cost) solution?
+Select all that apply.
+\begin{choices}[3]
+  \item Breadth-first graph search.
+  \item Depth-first graph search.
+  \item Iterative deepening search.
+  \item Uniform-cost graph search.
+  \item Greedy best-first graph search with an admissible heuristic.
+  \item None of the above
+\end{choices}
+
+\Qc \pts{0.5pt} Consider now an \emph{infinite} state space with a finite branching factor $b$, action costs
+that are all at least $\varepsilon > 0$, and a shallowest goal state at a finite depth $d$. Which algorithms
+are guaranteed to find a solution (\textbf{complete})? Select all that apply.
+\begin{choices}[3]
+  \item Breadth-first tree search.
+  \item Depth-first tree search.
+  \item Iterative deepening search.
+  \item Uniform-cost tree search.
+  \item Depth-limited search with a depth limit $\ell < d$.
+  \item None of the above
+\end{choices}
+
+\Q \pts{0.5pt} Which line gives the correct implementation of the frontier for the three algorithms?
+\begin{choices}
+  \item DFS: FIFO queue \quad BFS: LIFO stack \quad UCS: priority queue ordered by the path cost $g(n)$
+  \item DFS: LIFO stack \quad BFS: FIFO queue \quad UCS: priority queue ordered by the path cost $g(n)$
+  \item DFS: LIFO stack \quad BFS: FIFO queue \quad UCS: priority queue ordered by the heuristic $h(n)$
+  \item DFS: LIFO stack \quad BFS: priority queue ordered by the path cost $g(n)$ \quad UCS: FIFO queue
+\end{choices}
+
+\Q \pts{0.5pt} To keep its optimality guarantee, when should \textbf{A* search} stop?
+\begin{choices}[2]
+  \item As soon as a goal node is generated and added to the frontier.
+  \item When a goal node is removed from the frontier.
+  \item As soon as the frontier contains a node $n$ with $h(n) = 0$.
+  \item When every node of the frontier is a goal node.
+\end{choices}
+
+\par\addvspace{7pt}
+\noindent\begin{minipage}{\linewidth}\setlength{\parskip}{3pt}
+\noindent\refstepcounter{q}\textbf{Q~\theq.~\club}\hspace{0.5em}\textbf{Search Algorithms}\par
+\begin{minipage}[c]{0.5\linewidth}\centering
+\begin{tikzpicture}
+  \node[st]   (S)  at (0,0)       {S};
+  \node[st]   (A)  at (-1.5,-1.25) {A};
+  \node[st]   (B)  at (1.5,-1.25)  {B};
+  \node[goal] (G1) at (-3,-2.5)   {$G1$};
+  \node[st]   (C)  at (0,-2.5)    {C};
+  \node[st]   (D)  at (3,-2.5)    {D};
+  \node[goal] (G2) at (0,-3.95)   {$G2$};
+  \node[goal] (G3) at (3,-3.95)   {$G3$};
+  \draw[ed] (S) -- node[w,above left]{2} (A);
+  \draw[ed] (S) -- node[w,above right]{3} (B);
+  \draw[ed] (A) -- node[w,above left]{11} (G1);
+  \draw[ed] (A) -- node[w,above right]{3} (C);
+  \draw[ed] (B) -- node[w,above left]{1} (C);
+  \draw[ed] (B) -- node[w,above right]{5} (D);
+  \draw[ed] (C) -- node[w,right]{4} (G2);
+  \draw[ed] (D) -- node[w,right]{3} (G3);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.45\linewidth}\centering
+\begin{tabular}{|c|c|c|c|}
+  \hline
+  \textbf{Node} & $H1$ & $H2$ & $H3$ \\ \hline
+  S & 7 & 7 & 7 \\
+  A & 6 & 2 & 6 \\
+  B & 4 & 5 & 4 \\
+  C & 3 & 4 & 9 \\
+  D & 3 & 1 & 2 \\
+  Goals ($G1$, $G2$, $G3$) & 0 & 0 & 0 \\ \hline
+\end{tabular}
+\end{minipage}
+
+\smallskip
+Consider the search graph and heuristics shown above ($S$ is the start state; $G1$, $G2$ and $G3$ are goal
+states). Select \textbf{all} of the goals that could be returned by each of the search algorithms below. As in
+the lectures, a node is tested for being a goal when it is \emph{removed} from the frontier. If there is a tie on
+the frontier, assume the tie is broken randomly (for DFS and BFS, the successors of a node are added to the
+frontier in a random order).
+
+\smallskip
+\begin{minipage}[t]{0.47\linewidth}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{@{}l@{\hspace{1.2em}}l@{\hspace{1.4em}}l@{\hspace{1.4em}}l@{}}
+  \textbf{DFS} \pts{0.5pt}: & \cb{A}\ \ $G1$ & \cb{B}\ \ $G2$ & \cb{C}\ \ $G3$ \\
+  \textbf{BFS} \pts{0.5pt}: & \cb{D}\ \ $G3$ & \cb{E}\ \ $G2$ & \cb{F}\ \ $G1$ \\
+  \textbf{UCS} \pts{0.5pt}: & \cb{G}\ \ $G1$ & \cb{H}\ \ $G2$ & \cb{I}\ \ $G3$ \\
+  \textbf{Greedy} $H1$ \pts{0.5pt}: & \cb{J}\ \ $G1$ & \cb{K}\ \ $G3$ & \cb{L}\ \ $G2$ \\
+\end{tabular}
+\end{minipage}\hfill\vrule\hfill
+\begin{minipage}[t]{0.47\linewidth}
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{@{}l@{\hspace{1.2em}}l@{\hspace{1.4em}}l@{\hspace{1.4em}}l@{}}
+  \textbf{Greedy} $H2$ \pts{0.5pt}: & \cb{M}\ \ $G2$ & \cb{N}\ \ $G1$ & \cb{O}\ \ $G3$ \\
+  \textbf{A*} $H2$ \pts{0.5pt}: & \cb{P}\ \ $G1$ & \cb{Q}\ \ $G3$ & \cb{R}\ \ $G2$ \\
+  \textbf{A*} $H3$ \pts{0.5pt}: & \cb{S}\ \ $G1$ & \cb{T}\ \ $G2$ & \cb{U}\ \ $G3$ \\
+\end{tabular}
+\end{minipage}
+\end{minipage}
+
+\medskip
+\noindent\refstepcounter{q}%
+\begin{minipage}[c]{0.42\linewidth}
+\textbf{Q~\theq.}\hspace{0.8em}\pts{2pts} Consider the state space graph shown on the right, in which some of
+the states are missing a heuristic value. Determine the possible range for each missing heuristic value so that
+the heuristic is \textbf{admissible} and \textbf{consistent} (as in the lectures, $h(n) \geq 0$ for every
+node~$n$). If this isn't possible, write so.
+
+\medskip
+$h(B)$: \answerbox{7.5em}
+
+\smallskip
+$h(D)$: \answerbox{7.5em}
+
+\smallskip
+$h(F)$: \answerbox{7.5em}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.56\linewidth}\centering
+\begin{tikzpicture}
+  \node[hn] (St) at (0,0)      {Start\\$h=9$};
+  \node[hn] (A)  at (2.4,1.55) {A\\$h=7$};
+  \node[hn] (B)  at (2.4,0)    {B\\$h=\,?$};
+  \node[hn] (C)  at (2.4,-1.55){C\\$h=6$};
+  \node[hn] (D)  at (5.0,1.55) {D\\$h=\,?$};
+  \node[hn] (E)  at (5.0,0)    {E\\$h=3$};
+  \node[hn] (F)  at (5.0,-1.55){F\\$h=\,?$};
+  \node[hn] (G)  at (7.4,0)    {Goal\\$h=0$};
+  \draw[ed] (St) -- node[w,above left]{2} (A);
+  \draw[ed] (St) -- node[w,above]{4} (B);
+  \draw[ed] (St) -- node[w,below left]{3} (C);
+  \draw[ed] (A) -- node[w,right]{1} (B);
+  \draw[ed] (A) -- node[w,above]{9} (D);
+  \draw[ed] (B) -- node[w,above]{3} (E);
+  \draw[ed] (C) -- node[w,below]{2} (F);
+  \draw[ed] (F) -- node[w,right]{2} (E);
+  \draw[ed] (D) -- node[w,above right]{5} (G);
+  \draw[ed] (E) -- node[w,above]{4} (G);
+  \draw[ed] (F) -- node[w,below right]{7} (G);
+\end{tikzpicture}
+\end{minipage}
+
+% ==============================================================
+\partie{Part 4: Local Search [8 pts]}
+
+\Q \pts{0.75pt} Which variant of hill climbing chooses \textbf{at random among the uphill moves}?
+\begin{choices}[2]
+  \item Stochastic hill climbing.
+  \item First-choice hill climbing.
+  \item Random-restart hill climbing.
+  \item Local beam search.
+\end{choices}
+
+\Qc \pts{0.75pt} Simulated annealing is run on a \emph{minimisation} problem. For a candidate solution, let
+$\Delta E = E_{\text{new}} - E_{\text{current}}$, and let $T > 0$ be the current temperature. Which statements
+are true?
+\begin{choices}
+  \item If $\Delta E \leq 0$, the candidate is always accepted.
+  \item If $\Delta E > 0$, the candidate is accepted with probability $e^{-\Delta E / T}$.
+  \item For a given $\Delta E > 0$, lowering $T$ increases the probability of acceptance.
+  \item For a given $T$, a candidate with $\Delta E = 2$ is more likely to be accepted than a candidate with
+        $\Delta E = 1$.
+  \item None of the above
+\end{choices}
+
+\TF{0.75pt}{Allowing random sideways moves is enough for hill climbing to escape from a \textbf{flat local
+maximum}.}
+
+\par\addvspace{7pt}
+\noindent\begin{minipage}{\linewidth}\setlength{\parskip}{3pt}
+\noindent\refstepcounter{q}\textbf{Q~\theq.}\hspace{0.8em}\pts{1.5pt} The plot below gives the value $f(x)$ of the 14 states $x = 1, \dots, 14$ of a one-dimensional
+maximisation problem (the value is written above each point). The neighbours of a state $x$ are $x - 1$ and
+$x + 1$. We run basic hill climbing: move to the best neighbour if it is \emph{strictly better} than the current
+state, otherwise stop.
+
+\begin{center}
+\begin{tikzpicture}[x=0.82cm,y=0.33cm]
+  \draw[gray!35,very thin] (0.5,0) grid (14.5,10);
+  \draw[->,>=Stealth] (0.5,0) -- (15.1,0) node[right,font=\small] {state $x$};
+  \draw[->,>=Stealth] (0.5,0) -- (0.5,11) node[above,font=\small] {value $f(x)$};
+  \foreach \x in {1,...,14} \node[below,font=\scriptsize] at (\x,0) {\x};
+  \foreach \y in {0,2,4,6,8,10} \node[left,font=\scriptsize] at (0.5,\y) {\y};
+  \draw[thick] (1,2)--(2,4)--(3,5)--(4,3)--(5,1)--(6,2)--(7,6)--(8,8)--(9,9)--(10,7)--(11,5)--(12,5)--(13,5)--(14,3);
+  \foreach \x/\y in {1/2,2/4,3/5,4/3,5/1,6/2,7/6,8/8,9/9,10/7,11/5,12/5,13/5,14/3}{
+    \fill (\x,\y) circle (1.7pt);
+    \node[above=1.5pt,font=\scriptsize,fill=white,inner sep=0.8pt] at (\x,\y) {\y};}
+\end{tikzpicture}
+\end{center}
+Write the state in which the search stops when it starts from:\par\vspace{2pt}
+\hspace{2em}(a) $x = 5$ \pts{0.5pt}: \answerbox{2.5em}\hfill
+(b) $x = 6$ \pts{0.5pt}: \answerbox{2.5em}\hfill
+(c) $x = 12$ \pts{0.5pt}: \answerbox{2.5em}\hspace{2em}
+\end{minipage}
+
+\TF{0.5pt}{In roulette wheel selection, the probability that an individual is selected is proportional to its
+fitness.}
+
+\Q \pts{0.75pt} A genetic algorithm is used to solve the Travelling Salesman Problem. Which encoding of a
+chromosome is the most natural one?
+\par\vspace{2pt}\hspace{1em}\ich{A}{Binary encoding}\hfill\ich{B}{Permutation encoding}\hfill
+\ich{C}{Value encoding}\hfill\ich{D}{Tree encoding}\hspace{1em}\par
+
+\Q \pts{0.75pt} What is the purpose of \textbf{elitism} in a genetic algorithm?
+\begin{choices}
+  \item To copy the best chromosome(s) of the current generation into the next one, so that the best solution
+        found is not lost.
+  \item To select the parents with a probability that depends on their rank in the population.
+  \item To replace the entire population by the offspring at each generation.
+  \item To introduce small random changes in the offspring.
+\end{choices}
+
+\Q \pts{0.75pt} Single-point crossover is applied to the parents $P_1 = \texttt{10110010}$ and
+$P_2 = \texttt{01101101}$, with the crossover point after the third bit: each child copies the bits before the
+crossover point from one parent and the remaining bits from the other parent. What are the two children?
+\begin{choices}[2]
+  \item \texttt{10101101} and \texttt{01110010}
+  \item \texttt{10110101} and \texttt{01101010}
+  \item \texttt{01101101} and \texttt{10110010}
+  \item \texttt{01001101} and \texttt{10010010}
+\end{choices}
+
+\Q \pts{1.5pt} Why can simulated annealing escape from a local maximum, whereas basic hill climbing cannot?
+Illustrate your answer with a graph of a state-space landscape, and show on it a move that hill climbing refuses
+and that simulated annealing may accept.
+
+\begin{minipage}[t]{0.42\linewidth}
+\vspace{0pt}
+\begin{tikzpicture}
+  \draw[->,>=Stealth] (0,0) -- (6.2,0) node[below left,font=\small] {state};
+  \draw[->,>=Stealth] (0,0) -- (0,3.1) node[above right,font=\small] {value};
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.55\linewidth}
+\vspace{6pt}
+\answerlines{5}
+\end{minipage}
+
+\newpage
+% ==============================================================
+\partie{Part 5: Constraint Satisfaction Problem approach [9 pts]}
+
+\Q \pts{0.75pt} In backtracking search, which heuristic chooses, for the selected variable, the value that
+\textbf{rules out the fewest values} in the remaining variables?
+\begin{choices}[2]
+  \item Minimum remaining values (MRV).
+  \item Degree heuristic.
+  \item Least constraining value (LCV).
+  \item Min-conflicts.
+\end{choices}
+
+\TF{0.75pt}{If forward checking leaves at least one value in the domain of every unassigned variable, then the
+current partial assignment can always be extended to a solution.}
+\TF{0.5pt}{The degree heuristic chooses the variable involved in the largest number of constraints on the
+remaining (unassigned) variables; it is used as a tie-breaker among MRV variables.}
+\TF{0.5pt}{While arc consistency is being enforced, if a value is removed from the domain of $X$, then every
+arc $Z \to X$ pointing to $X$ must be checked again.}
+
+\medskip
+\textbf{Lab Assessment Puzzle}
+
+Four groups, A, B, C and D, must each be given a time slot for their lab oral assessment. There are three time
+slots, 1, 2 and 3 (where 1 is the earliest slot and 3 is the latest). Each group must be assigned to exactly one
+slot, but it's ok if more than one group is assessed in a slot.
+
+We have the following constraints on assignments:
+\begin{multicols}{2}
+\begin{itemize}[leftmargin=1.6em,itemsep=2pt,topsep=1pt]
+  \item B must be assessed strictly before A.
+  \item D must not be assessed later than B (D and B may share a slot).
+  \item C and D must be assessed in consecutive slots (slot numbers that differ by exactly 1).
+  \item C must not be assessed in the same slot as A or B.
+\end{itemize}
+\end{multicols}
+We will formulate this as a CSP, where each group has a variable and the variable values are time slots.
+
+\Q \pts{1pt} Draw the edges of the constraint graph representing this problem. Use binary constraints only. You
+do not need to label the edges.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[st,minimum size=8mm,font=\normalsize] at (0,1.5) {A};
+  \node[st,minimum size=8mm,font=\normalsize] at (2.4,1.5) {B};
+  \node[st,minimum size=8mm,font=\normalsize] at (2.4,0) {C};
+  \node[st,minimum size=8mm,font=\normalsize] at (0,0) {D};
+\end{tikzpicture}
+\end{center}
+
+\Qc Suppose we have assigned $\mathbf{A = 2}$. Apply forward checking to the CSP, filling in the boxes next to
+the values for each variable that are eliminated: \textbf{blacken the box} corresponding to each value that is
+\textbf{ELIMINATED}.
+
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}l@{\hspace{6em}}l@{\hspace{3em}}l@{\hspace{3em}}l@{}}
+  \textbf{Variable B} \pts{0.75pt}: & \cb{A}\ \ 1 & \cb{B}\ \ 2 & \cb{C}\ \ 3 \\
+  \textbf{Variable C} \pts{0.75pt}: & \cb{D}\ \ 1 & \cb{E}\ \ 2 & \cb{F}\ \ 3 \\
+  \textbf{Variable D} \pts{1pt}:    & \cb{G}\ \ 1 & \cb{H}\ \ 2 & \cb{I}\ \ 3 \\
+\end{tabular}
+
+\Qc Starting from the original CSP with full domains (i.e.\ without assigning any variables or doing the forward
+checking in the previous part), enforce arc consistency for the entire CSP graph, filling in the boxes next to
+the values that are eliminated for each variable.
+
+\begin{tabular}{@{}l@{\hspace{6em}}l@{\hspace{3em}}l@{\hspace{3em}}l@{}}
+  \textbf{Variable A} \pts{0.5pt}: & \cb{A}\ \ 1 & \cb{B}\ \ 2 & \cb{C}\ \ 3 \\
+  \textbf{Variable B} \pts{0.5pt}: & \cb{D}\ \ 1 & \cb{E}\ \ 2 & \cb{F}\ \ 3 \\
+  \textbf{Variable C} \pts{0.5pt}: & \cb{G}\ \ 1 & \cb{H}\ \ 2 & \cb{I}\ \ 3 \\
+  \textbf{Variable D} \pts{0.5pt}: & \cb{J}\ \ 1 & \cb{K}\ \ 2 & \cb{L}\ \ 3 \\
+\end{tabular}
+
+\par\addvspace{7pt}
+\noindent\begin{minipage}{\linewidth}\setlength{\parskip}{3pt}
+\noindent\refstepcounter{q}\textbf{Q~\theq.}\hspace{0.8em}Suppose that we were running local search with the min-conflicts algorithm for this CSP, and currently have
+the following variable assignments: $\mathbf{A = 3,\ B = 1,\ C = 1,\ D = 2}$.
+
+Min-conflicts picks a conflicted variable (a variable that appears in at least one violated constraint) and
+reassigns it to the value that violates the fewest binary constraints. Which variable would be reassigned, and
+which value would it be reassigned to? Assume that any ties are broken alphabetically for variables and in
+numerical order for values.
+
+\begin{tabular}{@{}l@{\hspace{3em}}l@{\hspace{2.5em}}l@{\hspace{2.5em}}l@{\hspace{2.5em}}l@{}}
+  \textbf{The variable} \pts{0.5pt}: & \cb{A}\ \ A & \cb{B}\ \ B & \cb{C}\ \ C & \cb{D}\ \ D \\
+  \textbf{\dots\ will be assigned the new value} \pts{0.5pt}: & \cb{E}\ \ 1 & \cb{F}\ \ 2 & \cb{G}\ \ 3 & \\
+\end{tabular}
+\end{minipage}
+\renewcommand{\arraystretch}{1}
+
+% ==============================================================
+\partie{Part 6: Markov Decision Process and Reinforcement Learning [6 pts]}
+
+\Q \pts{1pt} A Q-learning agent uses the learning rate $\alpha = 0.5$ and the discount factor $\gamma = 0.5$.
+Its current estimate is $Q(s, a) = 2$. It takes action $a$ in state $s$, receives the reward $r = 1$ and arrives
+in a state $s'$ that has two actions, with $Q(s', a_1) = 4$ and $Q(s', a_2) = 0$. What is the new value of
+$Q(s, a)$?
+\par\vspace{2pt}\hspace{1em}\ich{A}{$1.5$}\hfill\ich{B}{$2.5$}\hfill\ich{C}{$3$}\hfill\ich{D}{$5$}\hspace*{9em}\par
+
+\TF{0.75pt}{With a discount factor $\gamma = 0.5$, the utility of a sequence of three states whose rewards are
+$R(s_0) = 4$, $R(s_1) = 2$ and $R(s_2) = 4$ is equal to $6$.}
+\TF{1pt}{Q-learning converges to the optimal policy only if, during learning, the agent always selects the
+action with the highest current Q-value.}
+
+\Q \pts{1pt} Which equation gives the optimal Q-value $Q^*(s, a)$ as a function of the optimal values $V^*$?
+\begin{choices}
+  \item $Q^*(s,a) = \sum_{s'} T(s,a,s')\,\bigl[R(s,a,s') + \gamma V^*(s')\bigr]$
+  \item $Q^*(s,a) = \max_{s'} T(s,a,s')\,\bigl[R(s,a,s') + \gamma V^*(s')\bigr]$
+  \item $Q^*(s,a) = \sum_{s'} T(s,a,s')\,\bigl[R(s,a,s') + \gamma V^*(s)\bigr]$
+  \item $Q^*(s,a) = \max_{a'} \sum_{s'} T(s,a',s')\,\bigl[R(s,a',s') + \gamma V^*(s')\bigr]$
+\end{choices}
+
+\TF{0.75pt}{For a fixed policy $\pi$, the policy evaluation equations form a system of $N$ \emph{linear}
+equations in $N$ unknowns ($N$ = number of states), whereas the Bellman optimality equations are
+\emph{nonlinear} because of the max operator.}
+\TF{0.75pt}{In model-based reinforcement learning, the agent does not estimate $T$ or $R$: it learns the
+Q-values directly from the observed transitions.}
+
+\par\addvspace{6pt}\noindent\refstepcounter{q}%
+\makebox[3.4em][l]{\textbf{Q~\theq.}}%
+\begin{minipage}[t]{0.52\linewidth}\leavevmode\pts{0.75pt} To run value iteration or policy iteration, the transition
+function $T$ and the reward function $R$ \dots\dots\end{minipage}\hfill
+\begin{minipage}[t]{0.38\linewidth}\raggedleft\leavevmode\cb{A}\hspace{0.5em}must be known\hspace{1.4em}\cb{B}\hspace{0.5em}are not needed\end{minipage}
+
+\end{document}

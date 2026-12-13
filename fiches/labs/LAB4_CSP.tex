@@ -1,0 +1,361 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+% Numérotation des parties comme dans l'énoncé du lab (I, II.1, II.2, II.3, III)
+\newcommand{\partie}[1]{\renewcommand{\theexo}{#1}}
+\newcommand{\cel}[1]{{\small[cell.~#1]}}
+% Questions de compréhension, en petit
+\makeatletter
+\newenvironment{qr}{\par\smallskip\small\textbf{Questions de compréhension.}\par\nobreak\@beginparpenalty=10000
+  \begin{enumerate}[label=\textbf{\arabic*.},leftmargin=1.6em,itemsep=0pt,topsep=1pt]}{\end{enumerate}\par}
+\makeatother
+\clubpenalty=10000 \widowpenalty=10000
+\begin{document}
+\fiche{LAB4}{CSP : Pacman et Sudoku}{Lab 4 -- Constraint Satisfaction Problems}
+
+\textit{Sources : énoncé et notebook rendu du Lab~4 (parties I, II.1, II.2, II.3, III) ; cours : Lecture~6 (fiche C5).
+Les chiffres viennent des sorties du notebook rendu : « cell.~$n$ » désigne la cellule $n$ (comptées à partir de 0,
+markdown compris). Les temps dépendent de la machine : seul l'ordre de grandeur compte. La fiche rappelle les idées, pas le code.}
+
+\medskip
+\textbf{Le problème (\en{Pacman's new house}).} Six agents, six chambres numérotées de 1 à 6.
+Variables : $P, M, B, K, I, C$ ; valeur : le numéro de chambre. Contraintes :
+\begin{enumerate*}[label=(\arabic*)]
+  \item deux agents n'ont jamais la même chambre (\en{AllDifferent}) ;
+  \item $P>3$ ;
+  \item $K<P$ ;
+  \item $M\in\{5,6\}$ ;
+  \item $P>C$ ;
+  \item $B$ pair ;
+  \item $I\neq 1$ et $I\neq 6$ ;
+  \item $\lvert I-C\rvert=1$ ;
+  \item $\lvert P-B\rvert=2$.
+\end{enumerate*}
+
+\smallskip
+\noindent
+\begin{minipage}[c]{0.43\textwidth}\centering
+\begin{tikzpicture}[scale=1.0,
+    ag/.style={circle,draw,fill=black!80,text=white,font=\bfseries\small,minimum size=6mm,inner sep=0pt},
+    lab/.style={font=\scriptsize,fill=white,inner sep=1pt}]
+  \foreach \n/\a in {P/90,B/30,C/-30,K/-90,I/210,M/150} \coordinate (c\n) at (\a:1.75);
+  \foreach \x/\y in {P/B,P/C,P/K,P/I,P/M,B/C,B/K,B/I,B/M,C/K,C/I,C/M,K/I,K/M,I/M}
+    \draw[black!30,line width=0.4pt] (c\x) -- (c\y);
+  \draw[line width=1.4pt] (cK) -- node[lab,pos=0.62]{$K<P$} (cP);
+  \draw[line width=1.4pt] (cP) -- node[lab,pos=0.68]{$P>C$} (cC);
+  \draw[line width=1.4pt] (cI) -- node[lab,pos=0.5]{$\lvert I-C\rvert=1$} (cC);
+  \draw[line width=1.4pt] (cP) -- (cB);
+  \node[lab,anchor=south west,fill=none] at (60:1.6) {$\lvert P-B\rvert=2$};
+  \foreach \n in {P,B,C,K,I,M} \node[ag] (\n) at (c\n) {\n};
+  \node[font=\scriptsize,above=0pt of P] {$P>3$};
+  \node[font=\scriptsize,right=0pt of B] {$B$ pair};
+  \node[font=\scriptsize,left=0pt of I] {$I\neq 1,6$};
+  \node[font=\scriptsize,left=0pt of M] {$M\in\{5,6\}$};
+\end{tikzpicture}
+
+{\footnotesize \en{Constraint graph} : graphe complet (15 arêtes $\neq$) ; 4 arêtes portent en plus une contrainte propre.
+Les contraintes unaires ne sont pas des arêtes.}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.54\textwidth}\centering\small
+\begin{tabular}{@{}c l l l@{}}
+\toprule
+ & (b) unaires & (c) FC, $P=6$ & (d) \en{arc consistency}\\
+\midrule
+$P$ & 4 5 6 & 6 & 6\\
+$B$ & 2 4 6 & 4 & 4\\
+$C$ & 1 2 3 4 5 6 & 1 2 3 4 5 & 1 2 3\\
+$K$ & 1 2 3 4 5 6 & 1 2 3 4 5 & 1 2 3\\
+$I$ & 2 3 4 5 & 2 3 4 5 & 2 3\\
+$M$ & 5 6 & 5 & 5\\
+\bottomrule
+\end{tabular}
+
+\smallskip
+{\footnotesize Domaines des questions (b), (c), (d) de la Partie~I (refaits par un script indépendant).}
+\end{minipage}
+
+% ====================================================================
+\partie{I}
+\begin{exo}[Pacman à la main (le format de l'annale 2025, Q29 à Q32)]
+\outils fiche C5 : \en{constraint graph}, contraintes unaires et binaires, \en{forward checking}, \en{arc consistency}
+(AC-3), MRV, LCV, \en{min-conflicts}.
+
+\meth On déroule chaque technique sur papier, dans l'ordre de l'énoncé.
+\begin{itemize}
+  \item \textbf{(a) Graphe.} Un n\oe ud par variable, une arête dès qu'une contrainte porte sur les deux variables.
+  \en{AllDifferent} en inégalités binaires : une arête par paire, $\binom{6}{2}=15$. Les contraintes 2, 4, 6, 7 sont
+  \textbf{unaires} : on les applique aux domaines (colonne~b).
+  \item \textbf{(c) \en{Forward checking} avec $P=6$.} On ne teste que les contraintes entre $P$ et chaque voisin non affecté :
+  $B$ perd 6 (chambre prise) et 2 ($\lvert 6-2\rvert\neq 2$) ; $C$, $K$ et $M$ perdent 6 ; $I$ ne perd rien.
+  \item \textbf{(d) \en{Arc consistency}.} L'arc $X\to Y$ est consistant si chaque valeur de $X$ a une valeur compatible
+  dans $Y$. File initiale : les 30 arcs. Retraits : $C\to B$ retire 4, $C\to M$ retire 5, de même pour $K$ et pour $I$.
+  Après un retrait dans $X$, on remet en file les arcs $Z\to X$.
+  \item \textbf{(e) MRV.} $B$ et $M$ sont forcés. Parmi les vraies décisions, $C$ et $K$ ont 3 valeurs, $I$ en a 2 : MRV choisit $I$.
+  \item \textbf{(f) LCV pour $I$.} $I=2$ retire 2 valeurs chez les voisins ($C$ perd 2, $K$ perd 2) ; $I=3$ en retire 3
+  ($C$ perd 1 et 3, $K$ perd 3). LCV essaie $I=2$ d'abord.
+  \item \textbf{(g) \en{Min-conflicts}} depuis $P{=}6, B{=}4, C{=}3, K{=}2, I{=}1, M{=}5$. Conflits : $C$ en a 1
+  ($\lvert I-C\rvert=2$), $I$ en a 2 (unaire $I\neq 1$, et $\lvert I-C\rvert$), les autres 0 : seules $C$ et $I$ sont éligibles.
+  Conflits de chaque valeur de 1 à 6 : pour $C$ : 2, 1, 1, 2, 2, 3 (remplacement : 2) ; pour $I$ : 2, 1, 2, 1, 2, 3
+  (remplacements : 2 ou 4).
+\end{itemize}
+
+\retenir \en{Forward checking} ne regarde que les arcs issus de la variable qu'on vient d'affecter : il laisse 4 et 5 chez
+$C$ et $K$ alors que $B=4$ et $M=5$ sont forcés. \en{Arc consistency} propage entre variables non affectées et les retire.
+
+\begin{qr}
+  \item \emph{Après (c), le domaine de $C$ contient encore 4. Est-ce une erreur de forward checking ?}
+  \rep Non. La contrainte $C\neq B$ ne touche pas $P$ : c'est l'arc $C\to B$ d'AC-3 qui retire 4.
+  \item \emph{Min-conflicts peut-il choisir $P$ ?}
+  \rep Non : on tire une variable \emph{en conflit} ($C$ ou $I$), puis la valeur qui minimise ses conflits.
+\end{qr}
+\end{exo}
+
+% ====================================================================
+\partie{II.1}
+\begin{exo}[Le CSP Pacman et le solveur par backtracking écrit à la main]
+\outils fiche C5 : définition d'un CSP (variables, domaines, contraintes), \en{backtracking search}.
+
+\meth \textbf{Le problème est une donnée, le solveur est général.} Le solveur reçoit : les variables (ordre fixe
+$P, B, C, K, I, M$) ; un domaine par variable, \emph{contraintes unaires déjà appliquées} (colonne~b) ; les voisins de chaque
+variable (tous les autres, à cause d'\en{AllDifferent}) ; une fonction qui dit si deux valeurs de deux voisins sont compatibles
+(chambres différentes, plus la contrainte propre de la paire). Il ne sait rien de Pacman : il resservira pour le Sudoku.
+
+\begin{pseudocode}
+BACKTRACK(A) : if A est complète then return A
+  X ← une variable non affectée        (*\textit{ordre fixe ici, MRV en II.2}*)
+  for each valeur v de X, if v est compatible avec les voisins déjà affectés then
+      ajouter X = v ; if BACKTRACK(A) réussit then return A ; retirer X = v   (*\textit{(backtrack)}*)
+  return échec
+\end{pseudocode}
+
+\retenir Résultat \cel{21} : $P{=}4, B{=}6, C{=}1, K{=}3, I{=}2, M{=}5$, après \textbf{40 valeurs essayées, 12 affectations
+acceptées, 6 backtracks, 83 tests de contrainte}. La trace montre l'échec tardif : avec $P=4$, $B=2$, le solveur essaie $C=1$
+puis $C=3$ et ne voit le problème qu'à $I$ (les chambres voisines de $C$ sont prises) ; il remonte jusqu'à $B$.
+Le problème a \textbf{6 solutions} : $P\in\{4,6\}$, $B$ l'autre, $M=5$, $(C,K,I)\in\{(1,3,2),(2,1,3),(3,1,2)\}$.
+Une vérification écrite à part (les 9 contraintes de l'énoncé) valide chaque solution.
+
+\begin{qr}
+  \item \emph{Comment le solveur sait-il qu'une affectation complète est une solution, sans tout retester ?}
+  \rep Une valeur n'entre dans l'affectation qu'après le test contre les variables déjà affectées : chaque contrainte
+  binaire a été testée quand sa deuxième variable a reçu une valeur.
+  \item \emph{Que restaure-t-on quand une branche échoue ?}
+  \rep Sans filtrage : l'affectation seulement. Avec filtrage : aussi les domaines (dans le lab, le filtrage travaille sur
+  une copie, abandonner la branche suffit).
+\end{qr}
+\end{exo}
+
+% ====================================================================
+\partie{II.2}
+\begin{exo}[Quatre versions étendues : filtrage et heuristiques]
+\outils fiche C5 : \en{filtering} (\en{forward checking}, AC-3, MAC), \en{ordering} (MRV, LCV, \en{degree heuristic}).
+
+\meth Les quatre versions de l'énoncé, options du même solveur :
+BT + FC ; BT + FC + AC-3 ; BT + FC + MRV + LCV ; BT + FC + AC-3 + MRV + LCV.
+\begin{itemize}
+  \item \textbf{\en{Forward checking}} : après $X=v$, on retire chez les voisins non affectés les valeurs incompatibles
+  avec $v$. Domaine vide : on annule tout de suite.
+  \item \textbf{AC-3} : une fois à la racine sur tous les arcs, puis après chaque affectation : forward checking d'abord,
+  AC-3 propage ensuite ses retraits. Le cours appelle cela \en{Maintaining Arc Consistency} (MAC).
+  \item \textbf{MRV} : la variable au plus petit domaine courant ; ex aequo : ordre fixe (la \en{degree heuristic} du cours
+  n'a \textbf{pas} été implémentée). \textbf{LCV} : valeurs triées par nombre croissant de retraits chez les voisins.
+\end{itemize}
+\textbf{Indicateurs}, comptés pareil pour les cinq versions : valeurs essayées ; n\oe uds (affectations acceptées) ;
+backtracks (affectations acceptées puis annulées) ; \en{constraint checks} (un test de compatibilité sur une paire de valeurs,
+filtrage et scores LCV compris) ; valeurs retirées par le filtrage ; temps (médiane de 1\,000 exécutions).
+Comparaison équitable : mêmes domaines de départ, arrêt à la première solution, mêmes règles de départage.
+
+\begin{center}\small
+\begin{tabular}{@{}l r r r r r r@{}}
+\toprule
+Version \cel{25} & essais & n\oe uds & backtracks & checks & retirées (dont racine) & temps ($\mu$s)\\
+\midrule
+BT (référence) & 40 & 12 & 6 & 83 & 0 & 39\\
+BT + FC & 10 & 10 & 4 & 85 & 22 & 33\\
+BT + FC + AC-3 & 7 & 7 & 1 & 286 & 18 (3) & 106\\
+BT + FC + MRV + LCV & 6 & 6 & 0 & 175 & 14 & 47\\
+BT + FC + AC-3 + MRV + LCV & 6 & 6 & 0 & 341 & 15 (3) & 120\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\retenir
+\begin{itemize}
+  \item \textbf{FC} : 40 essais $\to$ 10. Toute valeur restée dans un domaine est compatible avec les variables affectées,
+  donc essais = n\oe uds. Les checks ne bougent presque pas (83, 85) : le travail a changé de place.
+  \item \textbf{AC-3} : 10 n\oe uds $\to$ 7, 4 backtracks $\to$ 1. À la racine il retire $P=5$ (il faudrait $B\in\{3,7\}$),
+  $C=6$ et $K=6$. Prix : 286 checks au lieu de 85, temps environ $\times 3$.
+  \item \textbf{MRV + LCV} : 6 n\oe uds pour 6 variables, \textbf{aucun backtrack}. MRV commence par $M$ (2 valeurs) ;
+  LCV met $P=6$ avant $P=4$ (4 retraits contre 6). \textbf{Tout ensemble} : encore 6 n\oe uds, mais 341 checks, le maximum.
+  \item \textbf{Compromis} : l'arbre rétrécit, le travail par n\oe ud grossit. Sur un problème aussi petit, BT et BT + FC
+  sont les plus rapides. Le Sudoku (Partie~III) inverse la conclusion.
+  \item \textbf{Solutions rendues} : les trois premières versions rendent $P{=}4, B{=}6, C{=}1, K{=}3, I{=}2, M{=}5$, les deux
+  versions MRV + LCV rendent $P{=}6, B{=}4, C{=}1, K{=}3, I{=}2, M{=}5$. Le filtrage ne retire que des valeurs sans avenir :
+  à ordre fixé, la première solution ne change pas. Les heuristiques changent l'ordre de visite.
+\end{itemize}
+
+\begin{qr}
+  \item \emph{Pourquoi le plus petit domaine pour la variable, mais la valeur la moins contraignante ?}
+  \rep MRV : échouer tôt (\en{fail-fast}), petit facteur de branchement. LCV : garder des options pour réussir sans backtrack.
+  \item \emph{Peut-on conclure qu'AC-3 est une mauvaise idée ?}
+  \rep Non. Sur Pacman il coûte plus qu'il ne rapporte (3 n\oe uds gagnés, 200 checks payés). Sur le Sudoku \en{hard},
+  la version FC sans AC-3 ne finit pas en 15~s.
+  \item \emph{Valeur « retirée » ou « rejetée » ?}
+  \rep Retirée : enlevée d'un domaine par le filtrage avant d'être essayée. Rejetée : essayée puis refusée par le test de
+  consistance (seul BT en a : $40-12=28$).
+\end{qr}
+\end{exo}
+
+% ====================================================================
+\partie{II.3}
+\begin{exo}[OR-Tools CP-SAT : un modèle déclaratif]
+\outils fiche C5 : formulation d'un CSP, contrainte globale \en{AllDifferent}, solveurs génériques.
+\textbf{OR-Tools n'est pas dans les slides : vu en lab seulement.}
+
+\meth L'exemple est fourni : on le lit, on l'exécute, on l'explique. Deux objets aux rôles séparés.
+\begin{itemize}
+  \item \textbf{Le modèle} décrit le problème, sans rien résoudre. Variables \emph{entières} avec leur domaine
+  (bornes 4 à 6 pour $P$, liste $\{2,4,6\}$ pour $B$) : les contraintes unaires sont dans les domaines.
+  \texttt{AddAllDifferent} sur les six variables : \emph{une} contrainte globale au lieu de nos 15 inégalités.
+  $K<P$ et $P>C$ : contraintes linéaires. $\lvert I-C\rvert=1$, $\lvert P-B\rvert=2$ : égalité avec une valeur absolue.
+  \item \textbf{Le solveur} reçoit le modèle, propage les contraintes et cherche. Il rend un \textbf{statut}
+  (\texttt{OPTIMAL} ou \texttt{FEASIBLE} : solution trouvée ; \texttt{INFEASIBLE} : preuve qu'il n'y en a pas ;
+  \texttt{UNKNOWN} : arrêté avant de savoir). On ne lit les valeurs que si le statut annonce une solution.
+\end{itemize}
+
+\retenir Sorties \cel{30 et 32} : statut \texttt{OPTIMAL}, $P{=}6, B{=}4, C{=}3, K{=}1, I{=}2, M{=}5$, 16 branches, 0 conflit,
+17.3~ms. C'est l'une de nos 6 solutions ; en les demandant toutes, CP-SAT trouve les mêmes 6. \textbf{Différences avec notre
+backtracking} :
+\begin{itemize}
+  \item \textbf{déclaratif} : on écrit \emph{quoi} (variables, domaines, contraintes), pas \emph{comment} (ni ordre des variables
+  ou des valeurs, ni méthode de filtrage) ;
+  \item \textbf{contraintes structurées} : notre solveur appelle une fonction opaque, paire par paire ; CP-SAT n'accepte que
+  son vocabulaire (linéaire, valeur absolue, \en{all-different}) et sait en échange le propager efficacement ;
+  \item \textbf{moteur} : propagation, recherche, techniques de solveur SAT, plusieurs \en{workers} en parallèle. La solution
+  rendue peut changer d'une exécution à l'autre ; la nôtre est déterministe et chaque étape est comptée.
+\end{itemize}
+
+\begin{qr}
+  \item \emph{Que gagne-t-on à écrire AllDifferent comme une contrainte globale ?}
+  \rep Le solveur raisonne sur les six variables à la fois (six variables exigent six valeurs distinctes), ce que 15
+  inégalités prises une à une ne voient pas.
+  \item \emph{CP-SAT rend une autre solution que notre solveur. L'un des deux a-t-il tort ?}
+  \rep Non : le problème a 6 solutions, toute affectation qui satisfait les 9 contraintes est correcte.
+\end{qr}
+\end{exo}
+
+% ====================================================================
+\partie{III}
+\begin{exo}[Sudoku : une approche CSP, comparée à la recherche locale du Lab 3]
+\outils fiche C5 : Sudoku comme CSP (cases, domaines $\{1,\dots,9\}$, \en{AllDiff} par ligne, colonne, région), filtrage,
+MRV, LCV, \en{local search} pour les CSP. Fiche C4 : \en{simulated annealing} (SA), \en{genetic algorithm} (GA).
+
+\meth \textbf{Approche choisie : notre solveur de la Partie~II, sans changer la classe.} Pourquoi : il compte tout, on mesure
+donc l'effet de chaque technique sur un problème de taille réelle (OR-Tools aurait résolu les grilles, mais n'aurait montré
+qu'un statut et un temps). Seules les données changent. \textbf{Variables} : les 81 cases. \textbf{Domaines} : $[\text{indice}]$
+pour une case donnée (un indice est une contrainte unaire), $[1,\dots,9]$ sinon. \textbf{Voisins} : les 20 \en{peers} d'une case
+(8 de la ligne, 8 de la colonne, 4 autres de la région), soit 810 paires. \textbf{Contrainte} : $x\neq y$.
+Mêmes cinq versions, limite de 15~s par exécution, grilles rendues vérifiées par une fonction écrite à part.
+
+\begin{center}\small
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+N\oe uds (temps) \cel{39} & \en{easy}, 32 indices & \en{medium}, 30 & \en{hard}, 17 & \en{inkala}, 21\\
+\midrule
+BT & 997\,550 (10.7 s) & non résolue & non résolue & non résolue\\
+BT + FC & 489 (6 ms) & 802 (10 ms) & non résolue & 127\,539 (1.5 s)\\
+BT + FC + AC-3 & 81 (5 ms) & 82 (6 ms) & 4\,283 (0.51 s) & 779 (75 ms)\\
+BT + FC + MRV + LCV & 81 (2 ms) & 111 (3 ms) & 128 (3 ms) & 9\,285 (0.20 s)\\
+BT + FC + AC-3 + MRV + LCV & 81 (5 ms) & 94 (7 ms) & 100 (10 ms) & 3\,730 (0.33 s)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\retenir
+\begin{itemize}
+  \item \textbf{Sans filtrage, le backtracking ne suffit pas} : une seule grille résolue, en un million de n\oe uds.
+  Forward checking divise les n\oe uds par 2\,000 sur \en{easy}. 81 n\oe uds = une affectation par case, 0 backtrack.
+  \item \textbf{Le nombre d'indices ne prédit pas la difficulté} : \en{hard} (17 indices) tombe en une centaine de n\oe uds avec
+  les heuristiques, \en{inkala} (21 indices) est la plus dure. \textbf{Une heuristique peut mal choisir} : sur \en{inkala},
+  FC + AC-3 seul fait 779 n\oe uds, les versions avec MRV + LCV en font 9\,285 et 3\,730.
+  \item \textbf{Unicité prouvée} \cel{41} : on demande deux solutions, la version complète n'en trouve qu'une par grille après
+  avoir exploré tout l'arbre (81, 94, 1\,193 et 6\,874 n\oe uds).
+  \item \textbf{Lab 3, mêmes grilles} (30\,000 évaluations, 20 graines ; sorties du notebook du Lab~3) : SA résout \en{easy}
+  18 fois sur 20, \en{medium} 12 sur 20, \en{hard} 0 sur 20 (bloqué à 2 conflits) ; le GA résout 1 exécution sur 60 ;
+  0.7 à 4.8~s par exécution. Notre version complète résout les quatre grilles à chaque exécution, en 5~ms à 0.33~s.
+\end{itemize}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & CSP avec propagation (Lab 4) & \en{Local search} : SA, GA (Lab 3)\\
+\midrule
+État & affectation \emph{partielle}, toujours consistante & grille \emph{complète}, avec des conflits\\
+Mouvement & affecter une case, filtrer, revenir en arrière & échanger deux cases d'une région\\
+Contraintes & retirent des valeurs (un chiffre posé l'enlève chez 20 voisins) & ne servent qu'à calculer un coût\\
+Garanties & complet, déterministe, prouve l'unicité ou l'absence de solution & aucune : dépend de la graine, peut rester à 2 conflits\\
+Point fort & exact et rapide sur un problème très contraint & mémoire constante, solution approchée à tout moment : utile en optimisation (tournée du Lab~3)\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{qr}
+  \item \emph{Pourquoi le CSP résout-il exactement et vite là où la recherche locale tâtonne ?}
+  \rep Il utilise les contraintes pour éliminer des valeurs avant de les essayer. La recherche locale ne les voit qu'à travers
+  un nombre de conflits, avec de grands plateaux et des minima locaux.
+  \item \emph{D'où vient le gain : du backtracking ou de la propagation ?}
+  \rep De la propagation : BT seul échoue sur 3 grilles sur 4 en 15~s (SA, lui, résolvait \en{medium} 12 fois sur 20).
+\end{qr}
+\end{exo}
+
+% ====================================================================
+\section*{Technique $\to$ effet mesuré}
+{\footnotesize
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.5cm} >{\raggedright\arraybackslash}p{5.1cm}@{}}
+\toprule
+Technique & Ce qu'elle fait & Pacman (6 variables) & Sudoku (81 variables)\\
+\midrule
+Backtracking seul & DFS ; contrainte testée quand sa 2\textsuperscript{e} variable est affectée
+  & 40 essais, 12 n\oe uds, 6 backtracks, 83 checks & \en{easy} : 997\,550 n\oe uds ; 3 grilles non résolues en 15~s\\
++ \en{forward checking} & retire chez les voisins les valeurs incompatibles avec la dernière affectation
+  & 10 n\oe uds, 4 backtracks, 85 checks, 22 valeurs retirées & \en{easy} : 489 n\oe uds ; \en{hard} non résolue\\
++ AC-3 (MAC) & propage entre variables non affectées, voit l'échec plus tôt
+  & 7 n\oe uds, 1 backtrack, 286 checks, temps $\times 3$ & \en{hard} : 4\,283 n\oe uds, 0.51~s ; \en{easy} : 81 n\oe uds\\
+FC + MRV + LCV & plus petit domaine, puis valeur la moins contraignante
+  & 6 n\oe uds, 0 backtrack, 175 checks & la plus rapide sur 3 grilles (2 à 3~ms) ; 9\,285 n\oe uds sur \en{inkala}\\
+FC + AC-3 + MRV + LCV & tout ensemble
+  & 6 n\oe uds, 0 backtrack, 341 checks & 81, 94, 100, 3\,730 n\oe uds ; au plus 0.33~s\\
+OR-Tools CP-SAT & modèle déclaratif, contraintes globales
+  & \texttt{OPTIMAL}, 16 branches, 17.3~ms ; mêmes 6 solutions & non utilisé dans notre rendu\\
+SA, GA (Lab 3) & recherche locale sur des grilles complètes
+  & sans objet & SA : 18/20, 12/20, 0/20 ; GA : 1/60\\
+\bottomrule
+\end{tabularx}}
+
+\begin{examen}
+Questions probables tirées du lab (V/F : Vrai ou Faux), justification en une ligne.
+\begin{enumerate}[itemsep=0pt]\small
+  \item \emph{V/F : forward checking détecte tous les échecs inévitables.} \faux. Il ne teste que les arcs issus de la variable
+  affectée : après $P=6$, $C$ garde 4 et 5 alors que $B=4$ et $M=5$ sont forcés.
+  \item \emph{V/F : MRV choisit la variable qui a le plus de valeurs possibles.} \faux. Le plus petit domaine (annale Q26) :
+  après $P=6$ et AC, c'est $I$ (2 valeurs), pas $C$ ni $K$ (3).
+  \item \emph{V/F : LCV essaie d'abord la valeur qui élimine le plus de valeurs chez les voisins.} \faux. Le moins :
+  $I=2$ (2 retraits) avant $I=3$ (3 retraits).
+  \item \emph{QCM : AllDifferent sur 6 variables, en contraintes binaires : combien d'arêtes ?} 15. Les contraintes unaires
+  n'en sont pas.
+  \item \emph{V/F : ajouter AC-3 à forward checking réduit toujours le temps de résolution.} \faux. Moins de n\oe uds, plus
+  de travail par n\oe ud : 286 checks contre 85 sur Pacman. Indispensable, en revanche, sur le Sudoku \en{hard}.
+  \item \emph{V/F : à ordre fixé, le filtrage peut changer la première solution trouvée.} \faux. Il ne retire que des valeurs
+  sans avenir : BT, BT + FC et BT + FC + AC-3 rendent la même affectation. MRV et LCV changent l'ordre de visite.
+  \item \emph{QCM : quand un backtracking sans filtrage voit-il qu'une contrainte binaire est violée ?}
+  Quand sa deuxième variable reçoit une valeur. D'où des échecs tardifs (ici, seulement à $I$).
+  \item \emph{V/F : backtracking search est une recherche en largeur.} \faux{} (annale Q28) : c'est une DFS, une variable par niveau.
+  \item \emph{V/F : min-conflicts est une méthode de recherche locale.} \vrai{} (annale Q27) : affectation complète,
+  on réaffecte une variable en conflit à la valeur qui minimise les conflits. Elle ne prouve ni l'unicité ni l'absence
+  de solution ; le backtracking, complet, le peut.
+  \item \emph{QCM : dans un solveur déclaratif (CP-SAT), que fournit l'utilisateur ?} Variables, domaines, contraintes.
+  Ni l'ordre de recherche, ni la méthode de propagation.
+\end{enumerate}
+\textbf{Pièges.} Compter les contraintes unaires comme des arêtes, ou les oublier dans les conflits de min-conflicts
+($I=1$ viole $I\neq 1$). Dire « moins de n\oe uds, donc plus rapide » : vrai sur le Sudoku, faux sur Pacman.
+\end{examen}
+
+\end{document}

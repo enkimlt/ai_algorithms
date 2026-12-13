@@ -1,0 +1,381 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+% ---------- macros locales à la fiche ----------
+\newenvironment{quest}{\par\small\textbf{Questions.}~%
+  \begin{enumerate*}[label=\textbf{\alph*)},itemjoin={\ \ }]}{\end{enumerate*}\par}
+\newcommand{\rp}{\ \textbf{R.}~}
+\newcommand{\src}[1]{{\footnotesize[#1]}}          % section du notebook d'où vient un chiffre
+\newcommand{\code}[1]{\texttt{#1}}
+\begin{document}
+\fiche{LAB3}{Lab 3 : local search (TSP, Sudoku)}{Hill climbing, simulated annealing, genetic algorithm}
+
+{\small\itshape Sources : notebook rendu du Lab 3 (travail de groupe, non recopié ici) ; Lecture 4, slides 5--11 (local
+search), 13--19 (hill climbing), 22--30 (simulated annealing), 33--73 (genetic algorithms). Fiche de cours : C4.
+Tous les chiffres sont des sorties du notebook ; la section d'origine est entre crochets (Q4, E2, 7.4, \dots).}
+
+\smallskip
+\textbf{Le décor.} 24 villes, graphe complet et symétrique (276 arêtes), distances euclidiennes. On cherche un tour fermé
+de coût minimal. Trois méthodes, chacune réglée pour évaluer environ 5\,000 tours par \en{run}. Attention au vocabulaire :
+un \textbf{step} n'est pas une \textbf{évaluation}. Un step vaut 252 évaluations pour HC (un balayage du voisinage), 1 pour SA
+(une proposition), 39 pour le GA (une génération). Le cours parle de maximum (« hill ») ; le lab \emph{minimise} un coût :
+optimum local = minimum local. Toutes les études portent sur 20 \en{seeds} (médiane et quartiles $[Q_1,Q_3]$).
+
+% ====================================================================
+\begin{exo}[Le problème : tour fermé, représentation, coût]
+\outils fiche C4, \en{local search} (un état = une solution complète, une \en{objective function}) ; TSP (slides 7, 45).
+
+\meth Un tour est une permutation $\pi$ de $0,\dots,n-1$ avec la ville 0 (le dépôt) fixée en tête. Le retour au dépôt est
+implicite : $n$ identifiants stockés, $n$ arêtes.
+$C(\pi)=\sum_{k=0}^{n-1} d\bigl(\pi_k,\pi_{(k+1)\bmod n}\bigr)$.
+Fixer la ville 0 retire les $n$ rotations d'un même cycle sans perdre aucun tour. En identifiant aussi les deux sens de
+parcours, il reste $(n-1)!/2\approx1{,}3\cdot10^{22}$ tours pour $n=24$ : impossible de tout énumérer.
+
+\retenir Tour aléatoire de départ : coût 1218,90 \src{sec.~1}. Les meilleurs tours trouvés tournent autour de 430.
+Aucune des trois méthodes ne \emph{certifie} un optimum global.
+
+\begin{quest}
+\item Pourquoi « degré 2 pour chaque ville » ne suffit-il pas à définir un tour ? \rp Les arêtes peuvent former plusieurs
+  boucles séparées (deux sous-tours). La permutation, elle, donne toujours un seul cycle.
+\item Que désigne \code{[0, 2, 1, 3]} ? \rp Le tour $0\to2\to1\to3\to0$ : 4 villes, 4 arêtes.
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\begin{exo}[Mouvements et voisinages : swap et 2-opt]
+\outils fiche C4, voisin (\en{neighbor}) = solution obtenue par un changement local ; slide 7 (retirer deux arêtes).
+
+\noindent
+\begin{minipage}[c]{0.70\linewidth}
+\meth Positions $1\le i<j\le n-1$ (le dépôt ne bouge pas).
+\textbf{Swap} : échanger les villes aux positions $i$ et $j$ ; jusqu'à 4 arêtes changent.
+\textbf{2-opt} : renverser le segment $i..j$, bornes comprises ; exactement 2 arêtes changent, l'intérieur est lu à
+l'envers au même coût (distances symétriques).
+Exemples : \code{[0,1,2,3,4,5,6]} devient \code{[0,1,4,3,2,5,6]} par swap(2, 4) et \code{[0,1,5,4,3,2,6]} par 2-opt(2, 5).
+Le \textbf{voisinage} est l'ensemble des tours atteints en un mouvement : $\binom{23}{2}=253$ voisins pour swap, 252 pour
+2-opt (la paire $(1,n-1)$ renverse toute la queue, donc relit le même cycle à l'envers : exclue).
+HC balaie tout le voisinage, SA en tire un élément. Piège : toujours rendre un \emph{nouveau} tableau.
+\end{minipage}\hfill
+\begin{minipage}[c]{0.27\linewidth}\centering
+\begin{tikzpicture}[x=0.8cm,y=0.8cm,every node/.style={circle,fill,inner sep=1.3pt}]
+  \node (a) at (0,1.2) {}; \node (b) at (1.5,1.2) {}; \node (c) at (0,0) {}; \node (d) at (1.5,0) {};
+  \draw[thick] (a) -- (d); \draw[thick] (c) -- (b);
+  \draw[dashed] (a) to[bend left=50] (b); \draw[dashed] (c) to[bend right=50] (d);
+  \begin{scope}[xshift=2.3cm]
+  \node (a) at (0,1.2) {}; \node (b) at (1.5,1.2) {}; \node (c) at (0,0) {}; \node (d) at (1.5,0) {};
+  \draw[thick] (a) -- (c); \draw[thick] (b) -- (d);
+  \draw[dashed] (a) to[bend left=50] (b); \draw[dashed] (c) to[bend right=50] (d);
+  \end{scope}
+  \node[draw=none,fill=none,rectangle,font=\Large] at (1.9,0.6) {$\to$};
+\end{tikzpicture}
+
+{\footnotesize 2-opt : deux arêtes retirées, deux ajoutées. Décroiser raccourcit toujours le tour.}
+\end{minipage}
+
+\retenir \src{Q3} Un 2-opt sur les positions 9 à 20 déplace 12 villes mais ne change que 2 arêtes (coût 1218,90 $\to$
+1224,50 : ce tirage-là est moins bon). Le swap des positions 18 et 20 n'a changé que 2 arêtes lui aussi, car échanger les
+bouts d'un segment de 3 villes revient à le renverser (1218,90 $\to$ 1181,96).
+
+\begin{quest}
+\item Taille du voisinage 2-opt pour $n$ villes, dépôt fixé ? \rp $\binom{n-1}{2}-1$, soit 252 pour $n=24$.
+\item Pourquoi 2-opt est-il un « petit » mouvement alors qu'il déplace beaucoup de villes ? \rp Le tour est un ensemble
+  d'arêtes : seules 2 changent. Un swap de deux villes éloignées en casse 4.
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\begin{exo}[Hill climbing et \en{random restarts}]
+\outils fiche C4, \en{hill climbing} (meilleur voisin, optimum local, plateau), variantes dont \en{random-restart}.
+
+\meth C'est la version « meilleur voisin » du cours. À chaque step : évaluer \emph{tout} le voisinage, prendre le
+meilleur voisin, s'y déplacer seulement si $\Delta<0$ strictement. Sinon on s'arrête : le tour est un optimum local \emph{pour ce voisinage}. Avec
+\code{restarts=True}, au lieu de s'arrêter on repart d'un \textbf{tour aléatoire} ; le meilleur tour vu est archivé à part.
+Pièges : un restart ne repart pas « du meilleur voisin » ; aucun nombre de restarts ne prouve l'optimum global ; un run
+coupé par \code{max\_steps} n'a pas prouvé qu'il était sur un optimum local.
+
+\retenir Un run \src{Q4} : 19 steps sur 20, 18 mouvements acceptés, $1+19\times252=4\,789$ évaluations, coût 1218,90
+$\to$ 431,73. Le $\Delta$ du meilleur voisin vaut $-103{,}7$ au début, puis se rapproche de 0 ($-2{,}0$ ; $-0{,}2$) et finit
+à $+0{,}2$ : arrêt. Le tour rendu est aussi optimum local pour swap (aucun des 253 voisins n'améliore), ce qui n'est pas
+garanti en général. Études \src{E1} :
+
+{\small\centering
+\begin{tabular}{@{}llll@{}}
+\toprule
+Réglage & coût médian $[Q_1,Q_3]$ & steps (médiane) & évaluations (médiane)\\
+\midrule
+HC, swap, 20 steps & 557,5 [523,1 ; 569,0] & 17 & 4\,302\\
+HC, 2-opt, 20 steps & \textbf{441,9} [434,1 ; 451,6] & 19 & 4\,789\\
+HC, 2-opt, 60 steps, une seule montée & 441,9 [433,2 ; 449,5] & 19 & 4\,789\\
+HC, 2-opt, 60 steps, \en{random restarts} & \textbf{433,1} [431,2 ; 435,5] & 60 & 15\,124\\
+\bottomrule
+\end{tabular}\par}
+
+Le voisinage compte plus que tout : 2-opt gagne 116 sur swap pour un nombre d'évaluations voisin. Tripler \code{max\_steps} sans restart ne
+change rien (la montée est déjà finie). Les restarts gagnent 8,8 et resserrent l'écart interquartile (4,4 contre 16,3),
+mais avec $15\,124=1+60\times252+3$ évaluations (3 restarts) : ce n'est plus une comparaison à budget égal.
+
+\begin{quest}
+\item Que prouve l'arrêt de HC ? \rp Qu'aucun des 252 voisins n'est meilleur : optimum local pour 2-opt. Rien sur
+  l'optimum global (d'autres runs descendent vers 430).
+\item Comment sortir d'un minimum local ? \rp Restarts ; changer de voisinage ; accepter des coups moins bons (SA) ;
+  travailler sur une population (GA).
+\item Vrai ou faux : \en{random-restart} HC trouve l'optimum global en temps infini. \rp \vrai\ (annale 2025, Q18).
+  En temps fini, aucune garantie.
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\begin{exo}[Simulated annealing : acceptation et refroidissement]
+\outils fiche C4, \en{simulated annealing} : probabilité d'acceptation, température, \en{cooling schedule} (slides 23--24).
+
+\meth Deux changements par rapport à HC : on tire \emph{un} voisin au hasard (plus de balayage), et on peut accepter un
+coup moins bon. Avec $\Delta=C(\text{candidat})-C(\text{courant})$ :
+\begin{pseudocode}
+p ← 1 if $\Delta \le 0$ else exp($-\Delta/T$)     # et p = 0 si $\Delta > 0$ et T = 0
+u ← uniform[0, 1) ; if u < p: current ← candidate
+T ← schedule(t)                          # chaud au début, froid à la fin
+\end{pseudocode}
+Deux \en{schedules} sur $H$ propositions, de $T_0$ à $T_f$ : \textbf{géométrique} $T(t)=T_0\,\alpha^{t}$ avec
+$\alpha=(T_f/T_0)^{1/(H-1)}$ (ici $0{,}99886$ pour $T_0=30$, $T_f=0{,}1$, $H=5\,000$) ; \textbf{linéaire}
+$T(t)=T_0-(T_0-T_f)\,t/(H-1)$. Mêmes extrémités, formes différentes : à mi-parcours $T\approx1{,}7$ en géométrique
+contre 15 en linéaire. La réponse d'un run est le \emph{meilleur tour évalué} (archivé), pas le dernier tour courant.
+Pièges : le signe de $\Delta$ ; $T$ a l'unité d'un coût, seul $\Delta/T$ compte (distances $\times100$ : températures
+$\times100$) ; il n'y a pas de « parents » dans SA, une seule solution courante.
+
+\retenir Un run \src{Q6} : 423 propositions acceptées sur 5\,000, dont 188 coups moins bons sur 4\,765 proposés.
+Le $\Delta$ médian d'un coup moins bon est 58 : même à $T_0=30$, $p\approx e^{-1{,}9}\approx0{,}14$. Ligne vérifiée :
+$\Delta=17{,}90$, $T=29{,}36$, $p=e^{-0{,}61}=0{,}54$. La courbe du tour courant remonte parfois, celle du meilleur jamais.
+Études \src{E2}, 2-opt, 5\,001 évaluations par run :
+
+{\small\centering
+\begin{tabular}{@{}ll@{\qquad}ll@{}}
+\toprule
+Réglage & coût médian $[Q_1,Q_3]$ & Réglage & coût médian $[Q_1,Q_3]$\\
+\midrule
+géométrique, $T_0=30$, $T_f=0{,}1$ & \textbf{434,7} [432,9 ; 436,6] & linéaire, mêmes extrémités & 436,0 [431,3 ; 451,9]\\
+$T_0=5$ & 436,6 [434,3 ; 441,8] & $T_0=100$ & 437,2 [433,2 ; 442,0]\\
+$T_f=0{,}01$ & 435,2 [430,1 ; 437,9] & $T_f=5$ & 443,9 [436,6 ; 467,8]\\
+\bottomrule
+\end{tabular}\par}
+
+$T_0$ trop petit ($e^{-58/5}\approx0$) : SA est presque un hill climbing à voisin aléatoire. $T_0$ trop grand
+($e^{-58/100}\approx0{,}56$) : marche aléatoire au début, budget gaspillé. $T_f$ trop grand : on finit trop chaud
+(un $\Delta=5$ passe encore avec $p=e^{-1}\approx0{,}37$), le tour n'est jamais fini. Le linéaire reste chaud longtemps :
+médiane proche mais des runs ratés ($Q_3=451{,}9$). Les écarts entre $T_0=5$, 30 et 100 restent à l'intérieur des
+intervalles interquartiles : pas de conclusion nette.
+
+\begin{quest}
+\item $\Delta=+10$, $u=0{,}4$. Accepté à $T=20$ ? À $T=1$ ? \rp $e^{-0{,}5}\approx0{,}61>0{,}4$ : oui.
+  $e^{-10}\approx0{,}000045$ : non.
+\item Pourquoi SA sort-il d'un minimum local ? \rp Il accepte parfois un coup moins bon, ce qui permet de franchir une
+  « colline » de coût. Chaud : exploration. Froid : convergence.
+\item Vrai ou faux : SA atteint toujours l'optimum global. \rp \faux\ (annale 2025, Q20) : seulement avec un
+  refroidissement infiniment lent.
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\begin{exo}[Genetic algorithm : sélection, crossover, mutation, élitisme, remplacement]
+\outils fiche C4, GA : population, \en{fitness}, \en{selection} (roulette, rang, tournoi, élitisme), \en{crossover},
+\en{mutation}, \en{replacement} (slides 41, 55--60, 63--65, 70, 73).
+
+\meth Population de $P=40$ tours (le tour initial commun + 39 aléatoires), \en{permutation encoding}, coût à minimiser.
+Une génération : (1) \textbf{élitisme}, les $E$ meilleurs sont recopiés avec leur coût déjà connu ; (2) pour chacun des
+$P-E$ enfants : deux parents par \textbf{sélection}, \textbf{crossover} avec probabilité $p_c=0{,}9$ (sinon copie du
+parent A), \textbf{mutation} avec probabilité $p_m=0{,}2$, évaluation ; (3) \textbf{remplacement générationnel} : la
+nouvelle population remplace l'ancienne. Évaluations d'un run de $G$ générations :
+\mbox{$P+G\,(P-E)=40+125\times39=4\,915$}.
+\begin{itemize}
+\item \textbf{Sélection.} Tournoi : $k=3$ individus tirés sans remise, le moins cher gagne. Roulette : probabilité
+  proportionnelle à la \en{fitness} $1/\text{coût}$. Rang : poids $P$ pour le meilleur, \dots, 1 pour le pire.
+  Tournoi et rang ne regardent que l'\emph{ordre} des coûts ; la roulette regarde leurs \emph{valeurs}.
+  (Le cours cite aussi \en{greedy selection} et \en{steady-state}, non utilisés ici.)
+\item \textbf{Crossover utilisé} : le \en{single-point crossover} pour permutation du cours (slide 65). On copie les
+  \code{cut} premières villes du parent A, puis les villes manquantes \emph{dans l'ordre du parent B}.
+  A = 1 2 3 4 5 $\mid$ 6 7 8, B = 4 5 3 6 8 2 7 1 donne 1 2 3 4 5 6 8 7. L'enfant est toujours une permutation.
+  Un simple collage de deux moitiés dupliquerait des villes et en perdrait d'autres.
+\item \textbf{Mutation} : \emph{un seul} tirage de Bernoulli par enfant (pas un par ville) ; s'il réussit, un swap ou un
+  2-opt.
+\item \textbf{Élitisme} $\ne$ archive du meilleur. L'élite reste dans la population et peut encore être parent ;
+  l'archive est tenue à l'extérieur et n'influence pas la recherche.
+\end{itemize}
+
+\retenir Part des tirages qui choisissent le meilleur de 4 tours \src{Q7} :
+
+{\small\centering
+\begin{tabular}{@{}llll@{}}
+\toprule
+Coûts des 4 tours & tournoi ($k=3$) & roulette ($1/\text{coût}$) & rang\\
+\midrule
+1, 10, 100, 1000 & 0,74 & 0,90 & 0,38\\
+400, 420, 440, 460 & 0,76 & \textbf{0,27} & 0,40\\
+valeur théorique & $3/4$ & $0{,}90$ puis $0{,}27$ & $4/10$\\
+\bottomrule
+\end{tabular}\par}
+
+La roulette a donc deux défauts opposés : coûts très différents, le meilleur prend 90\,\% de la roue (le cas décrit
+slide 58) ; coûts proches, comme dans une population réelle, presque aucune pression (0,27 contre 0,25 au hasard).
+Un run \src{Q8}, mutation swap : 518,5 après 125 générations ; la part de tours distincts tombe de 0,975 à 0,25.
+Sans élite, le meilleur de la population a empiré 4 fois. Études \src{E3}, coût médian :
+
+{\small\centering
+\begin{tabular}{@{}llll@{}}
+\toprule
+Sélection & Mutation & Population (générations) & $p_m$\\
+\midrule
+tournoi 538,8 & swap 538,8 & $P=20$ (260) : 537,5 & 0,05 : 604,1\\
+roulette \textbf{643,7} & 2-opt \textbf{443,8} & $P=40$ (125) : 538,8 & 0,2 : 538,8\\
+rang 537,1 & & $P=80$ (60) : 523,0 & 0,5 : 500,1\\
+\bottomrule
+\end{tabular}\par}
+
+Le plus gros effet est l'opérateur de mutation (2-opt contre swap), comme pour HC. À budget fixé, plus de population veut
+dire moins de générations : les écarts entre $P=20$, 40, 80 sont dans les intervalles interquartiles. Plus de mutation a
+aidé ici : c'est elle qui apporte de nouveaux tours quand la population se copie elle-même.
+
+\begin{quest}
+\item Que veut dire « $p_m=0{,}2$ » dans ce lab ? \rp Chaque enfant a 20\,\% de chances de subir un mouvement, un seul.
+\item Sans élitisme, le meilleur individu peut-il disparaître ? \rp Oui : toute la population est remplacée par des enfants.
+\item Une part de tours distincts faible prouve-t-elle que le GA a trouvé l'optimum ? \rp Non, seulement que la
+  population contient beaucoup de copies.
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\begin{exo}[Comparer : budget égal, plusieurs \en{seeds}, « figer, tester, conclure »]
+\outils fiche C4, limites de SA et du GA : résultats aléatoires, forte dépendance aux paramètres (slides 30, 74).
+
+\meth Trois règles. (1) \textbf{Budget égal en évaluations}, pas en steps (20, 5\,000 et 125 steps donnent 4\,789, 5\,001
+et 4\,915 évaluations). (2) \textbf{Plusieurs seeds}, même tour de départ par seed pour toutes les méthodes, un seul
+facteur changé à la fois, médiane et intervalle interquartile : un run isolé d'une méthode aléatoire ne prouve rien.
+(3) \textbf{Figer, tester, conclure} : on règle sur les seeds 0 à 19, on écrit le critère et \emph{une} configuration par
+méthode, puis on la lance une seule fois sur les seeds 100 à 119. Pourquoi : choisir le réglage qui a le meilleur score
+sur des seeds, puis le noter sur les mêmes seeds, récompense en partie la chance. Et on ne combine pas le meilleur de
+chaque balayage dans une configuration jamais testée (interactions).
+
+\retenir Test final \src{6.2}, configurations figées : HC 2-opt une montée ; SA 2-opt géométrique $T_0=30$, $T_f=0{,}1$ ;
+GA $P=40$, tournoi, mutation 2-opt, 1 élite.
+
+{\small\centering
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Seeds 100--119 & coût médian $[Q_1,Q_3]$ & évaluations & face à HC : gagne / égal / perd & écart médian avec HC\\
+\midrule
+HC & 434,3 [432,0 ; 444,7] & 4\,789 & & \\
+SA & \textbf{433,8} [431,9 ; 436,6] & 5\,001 & 11 / 1 / 8 & $-2{,}4$\\
+GA & 453,4 [442,8 ; 470,8] & 4\,915 & 5 / 0 / 15 & $+21{,}9$\\
+\bottomrule
+\end{tabular}\par}
+
+SA gagne de peu mais il est surtout plus régulier (écart interquartile 4,7 contre 12,6). Une seule montée 2-opt fait
+presque aussi bien. Le GA passe de 443,8 au réglage à 453,4 au test : son score de réglage contenait de la chance, c'est
+exactement ce que « figer avant de tester » sert à révéler. Limite : une seule instance de 24 villes, un seul budget.
+
+\begin{quest}
+\item Pourquoi ne pas comparer HC, SA et GA à nombre de steps égal ? \rp Un step coûte 252, 1 ou 39 évaluations.
+\item Les seeds rendent-elles deux algorithmes comparables décision par décision ? \rp Non. Elles rendent un run
+  reproductible et donnent le même départ ; les tirages ne servent pas aux mêmes choix.
+\item Que dit l'intervalle interquartile ? \rp La dispersion des résultats d'une seed à l'autre. Ce n'est pas un
+  intervalle de confiance, et la médiane n'est pas une preuve d'optimalité.
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\begin{exo}[Le Sudoku du groupe : représentation, coût, mouvement, SA et GA]
+\outils fiche C4 (mêmes mécanismes) ; fiche C5 pour la résolution du Sudoku en CSP.
+
+\meth \textbf{Représentation} : une grille $9\times9$ complète. Les indices (\en{clues}) ne changent jamais et chaque
+bloc $3\times3$ contient une permutation de ses chiffres manquants. Garanti par construction : indices et blocs.
+\textbf{Coût} : pour chaque ligne et chaque colonne, $9-{}$(nombre de chiffres distincts), le tout sommé ; un entier de 0
+à 144, et coût $0\iff$ grille résolue. \textbf{Mouvement} : échanger deux cases libres d'un même bloc ; le bloc reste
+une permutation, $\Delta\in[-4,4]$. Voisinage : $\sum_{\text{blocs}}\binom{\text{cases libres}}{2}=112$ pour la grille
+\emph{easy} ; espace de recherche $\prod(\text{cases libres})!\approx9{,}6\cdot10^{21}$ au lieu de $9^{49}$.
+\textbf{SA} : la boucle du TSP, arrêt dès que le coût vaut 0, températures recalées sur $\Delta\approx1$ ($T_0=0{,}5$ et
+non 30). \textbf{GA} : même boucle ; crossover \emph{par blocs} (chaque bloc vient en entier de A ou de B, à pile ou
+face : l'enfant est toujours valide) ; mutation = un échange dans un bloc. Budget commun : 30\,000 évaluations.
+
+\retenir Réglage sur \emph{easy}, 10 seeds \src{7.3} : SA résout 4/10 à $T_0=0{,}2$, 7/10 à 0,5, 8/10 à 2,0 (mais les
+runs résolus coûtent alors 14\,401 évaluations en médiane, contre 1\,939 à $T_0=0{,}2$) et 9/10 avec $T_f=0{,}2$.
+Le GA résout 0 ou 1 run sur 10 quel que soit le réglage. Test figé (SA : $T_0=0{,}5$, $T_f=0{,}2$ ; GA : $P=100$,
+$p_m=1$), 20 seeds neuves \src{7.4} :
+
+{\small\centering
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Grille & SA résolus & GA résolus & coût médian SA / GA & SA mieux / égal / pire que GA\\
+\midrule
+easy (32 indices, réglage) & \textbf{18/20} & 1/20 & 0 / 4 & 19 / 0 / 1\\
+medium (30, jamais vue) & \textbf{12/20} & 0/20 & 0 / 4 & 19 / 1 / 0\\
+hard (17, jamais vue) & 0/20 & 0/20 & 2 / 6 & 19 / 1 / 0\\
+\bottomrule
+\end{tabular}\par}
+
+Le coût a de grands plateaux et beaucoup de minima locaux : un hill climbing strict s'y arrêterait, alors que SA accepte
+les égalités ($\Delta=0$ donne $p=1$) et quelques $+1$ en fin de run, avec tout son budget sur une seule grille.
+Dans le GA, un bloc bon chez A
+ne l'est plus à côté des blocs de B, car les conflits vivent dans des lignes et colonnes qui traversent 3 blocs
+(explication du groupe, non mesurée). \textbf{Transféré} du TSP : le code, le protocole, la conclusion « SA devant le GA ».
+\textbf{Pas transféré} : les températures (échelle de $\Delta$) et les opérateurs du GA (liés à la représentation).
+Limite de fond : une \en{local search} ne prouve ni l'absence ni l'unicité d'une solution, et échoue sur \emph{hard}.
+Pour une réponse garantie : CSP, \en{backtracking} et propagation (fiche C5).
+
+\begin{quest}
+\item Quelles contraintes sont garanties, lesquelles sont pénalisées ? \rp Garanties : indices et blocs. Pénalisées par
+  le coût : lignes et colonnes.
+\item Pourquoi $T_0=30$ ne marche-t-il pas ici ? \rp $\Delta$ vaut 1 ou 2 : $e^{-1/30}\approx0{,}97$, presque tout est
+  accepté, c'est une marche aléatoire.
+\item Pourquoi coût $0\iff$ grille résolue ? \rp Coût 0 : 9 chiffres distincts dans chaque ligne et chaque colonne, et
+  les blocs sont justes par construction. Réciproquement une grille résolue n'a aucun doublon.
+\end{quest}
+\end{exo}
+
+% ====================================================================
+\medskip
+\noindent\begin{minipage}{\linewidth}
+{\large\bfseries Tableau final}\quad{\footnotesize paramètre $\to$ effet quand on l'augmente (en italique : non testé dans le lab)}\par\smallskip
+{\footnotesize
+\begin{tabularx}{\linewidth}{@{}ll>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{6.1cm}@{}}
+\toprule
+ & Paramètre & Effet quand on l'augmente & Vu dans le lab\\
+\midrule
+HC & \code{max\_steps} & rien une fois l'optimum local atteint & 20 ou 60 steps : 441,9\\
+HC & nombre de restarts & meilleur et plus régulier, coût proportionnel & 433,1 pour 3 fois plus d'évaluations\\
+\midrule
+SA & $T_0$ & plus de coups moins bons acceptés au début ; trop : marche aléatoire & 5 / 30 / 100 : 436,6 / 434,7 / 437,2\\
+SA & $T_f$ & fin plus chaude ; trop : le tour n'est jamais fini & 0,01 / 0,1 / 5 : 435,2 / 434,7 / 443,9\\
+SA & $\alpha$ (plus près de 1) & refroidissement plus lent, il faut plus de steps &
+  \emph{fixé par $T_0$, $T_f$ et $H$ : 0,99886}\\
+\midrule
+GA & $P$ à budget fixé & moins de générations ; pas de gagnant net & 20 / 40 / 80 : 537,5 / 538,8 / 523,0\\
+GA & $p_m$ & plus de nouveaux tours, diversité maintenue & 0,05 / 0,2 / 0,5 : 604,1 / 538,8 / 500,1\\
+GA & élites $E$ & le meilleur n'est plus perdu \emph{(trop : moins de diversité)} & sans élite : meilleur perdu 4 fois\\
+GA & $k$ du tournoi & \emph{plus de pression de sélection (hors cours)} & \emph{$k=3$ partout}\\
+\bottomrule
+\end{tabularx}}
+\end{minipage}
+
+\begin{examen}
+\small Annale 2025 sur ce thème : Q16 à Q24. Questions probables tirées du lab (réponse justifiée en une ligne).
+\begin{enumerate}[label=\textbf{\arabic*.},leftmargin=1.6em,itemsep=0pt]
+\item \emph{QCM.} Doubler la température rend l'acceptation d'un coup moins bon : (A) plus probable ; (B) moins probable ;
+  (C) inchangée. \rep A : $e^{-\Delta/T}$ croît avec $T$ ($\Delta=10$ : 0,61 à $T=20$, 0,78 à $T=40$).
+\item \emph{Vrai / Faux.} SA accepte toujours un coup qui améliore. \rep \vrai : $\Delta\le0$ donne $p=1$ à toute température.
+\item \emph{QCM.} À $T=0$, SA : (A) accepte tout ; (B) n'accepte que les améliorations et les égalités ; (C) s'arrête.
+  \rep B : c'est un hill climbing à voisin aléatoire.
+\item \emph{Vrai / Faux.} Quand hill climbing s'arrête, il a trouvé le meilleur tour. \rep \faux : un optimum local pour
+  le voisinage choisi (431,73 ici, d'autres runs trouvent environ 430).
+\item \emph{QCM.} Taille du voisinage 2-opt, 24 villes, dépôt fixé : (A) 23 ; (B) 252 ; (C) 276 ; (D) $23!$.
+  \rep B : $\binom{23}{2}-1$.
+\item \emph{Réponse courte.} A = 1 2 3 4 5 $\mid$ 6 7 8 et B = 4 5 3 6 8 2 7 1 : enfant du \en{single-point crossover}
+  pour permutation ? \rep 1 2 3 4 5 6 8 7 : la tête de A, puis les villes restantes dans l'ordre de B.
+\item \emph{QCM.} Coûts presque égaux dans la population. La sélection qui met le moins de pression : (A) tournoi ;
+  (B) roulette ; (C) rang. \rep B (0,27 contre 0,25 au hasard). Tournoi et rang ne dépendent que de l'ordre.
+\item \emph{Vrai / Faux.} L'élitisme garantit que le meilleur de la population ne se dégrade jamais. \rep \vrai.
+  Sans élite, il s'est dégradé 4 fois dans notre run.
+\item \emph{Vrai / Faux.} Pour comparer HC, SA et GA, on leur donne le même nombre de steps. \rep \faux : le même nombre
+  d'évaluations (un step = 252, 1 ou 39 évaluations).
+\item \emph{Réponse courte.} Pourquoi figer les réglages avant de lancer les seeds de test ? \rep Pour que le score final
+  ne soit pas gonflé par un choix fait après coup (GA : 443,8 au réglage, 453,4 au test).
+\end{enumerate}
+\end{examen}
+
+\end{document}

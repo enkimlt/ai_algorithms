@@ -1,0 +1,291 @@
+\documentclass[11pt,a4paper]{article}
+\input{../preambule.tex}
+\begin{document}
+\fiche{A25}{Annale 2025 : corrigé commenté}{Final exam 2025 -- annotated solutions}
+
+\textit{Énoncé et corrigé officiel : \texttt{exercices/EXAM\_2025\_AI\_Algorithms\_correction.pdf} (90 minutes, 40 points, sans
+document ni calculatrice). Le corrigé officiel donne les cases à cocher et quelques lignes d'explication. Cette fiche
+ajoute, pour chaque question, \textbf{pourquoi} la réponse est la bonne, pourquoi les autres sont fausses, et la fiche à revoir.
+À lire \textbf{après} avoir fait l'annale en conditions réelles.}
+
+\begin{methode}[Règles du QCM (page 1 de l'énoncé)]
+\begin{itemize}
+  \item Une question \textbf{sans} trèfle a exactement une bonne réponse. Une question \textbf{avec} trèfle ($\clubsuit$) en a
+  zéro, une ou plusieurs.
+  \item Sur une question à trèfle, \textbf{une case fausse annule une case juste} ; le minimum d'une question est 0. Ne cocher
+  que ce dont on est sûr.
+  \item Les cases se \textbf{noircissent entièrement} (une croix est comptée fausse). Seule la feuille de réponses est rendue ; ce
+  qui est écrit hors des cadres ou raturé n'est pas noté ; une réponse ambiguë est notée au pire.
+  \item Barème : Reading 4, Formulation 3, Search 10, Local search 8, CSP 9, MDP/RL 6. \textbf{Search + CSP = presque la moitié.}
+\end{itemize}
+\end{methode}
+
+\section*{Part 1 -- Required Reading (4 points)}
+
+En 2025 le papier était Turing, « Computing Machinery and Intelligence ». En 2026 c'est \emph{Tree of Thoughts} : les
+questions changeront, pas le format.
+
+\question{1 à 3}{Trois QCM sur des faits précis du texte (1 point chacun).}
+\begin{resultat} Q1 : C (un homme A, une femme B, un interrogateur C). \quad Q2 : B (éviter les définitions ambiguës de « machine »
+et « think »). \quad Q3 : D (arguments from various disabilities). \end{resultat}
+Les trois questions demandent un \textbf{détail exact} : la mise en place de l'expérience, la motivation de l'auteur, et
+l'association d'un argument à sa réfutation. Pour ToT, les équivalents sont : les trois tâches et leur instanciation, la
+motivation (System 1 / System 2, décodage de gauche à droite), et « quelle stratégie pour quelle tâche ». Voir fiche P1.
+
+\question{4}{Réponse courte : « What is Turing's rationale for\dots{} Be brief and precise ».}
+\begin{resultat} Deux ou trois phrases, en anglais, qui donnent la \emph{raison} avancée par l'auteur (ici : un esprit d'enfant a peu
+de structure, on le programme plus facilement puis on l'éduque : le problème est coupé en deux). \end{resultat}
+Modèle de réponse à préparer pour ToT : fiche P1, questions 10 à 12.
+
+\section*{Part 2 -- Problem Formulation (3 points)}
+
+\question{5}{Labyrinthe $M\times N$ : une clé à ramasser, une porte verrouillée à ouvrir, puis la sortie. (i) Représentation
+d'état. (ii) Taille de l'espace d'états.}
+\begin{resultat} (i) $\langle x, y, \textit{hasKey}, \textit{doorOpen}\rangle$ : la position et deux booléens.
+\quad (ii) $M\cdot N\cdot 2\cdot 2 = 4MN$ états. \end{resultat}
+\textbf{Méthode} (fiche M1, formuler un problème). L'état contient \textbf{tout ce qui change et qui compte pour la suite}, et
+rien d'autre. La position de l'agent change. « Ai-je la clé ? » change et conditionne l'action \emph{unlock}. « La porte
+est-elle ouverte ? » change et conditionne le passage. La position de la clé, de la porte et des murs \textbf{ne change pas} :
+elle fait partie du problème, pas de l'état. L'orientation n'existe pas (« not facing any particular direction »). La taille
+est le \textbf{produit} des tailles des composantes. On compte les états représentables : $4MN$, même si certains ne sont
+pas atteignables (porte ouverte sans avoir eu la clé).
+
+\section*{Part 3 -- Uninformed and Informed Search (10 points)}
+
+\question{6}{If an A* heuristic is consistent, then it is also admissible.}
+\begin{resultat} \vrai. \end{resultat}
+Consistance : $h(n)\le c(n,n')+h(n')$ sur chaque arc. En l'appliquant le long d'un chemin optimal de $n$ au but, et avec
+$h(\text{goal})=0$, on obtient $h(n)\le\hstar(n)$. L'inverse est faux (fiche C3, consistance).
+
+\question{7}{Uniform-Cost Search will never expand more nodes than A*.}
+\begin{resultat} \faux. \end{resultat}
+UCS est A* avec $h=0$ : il explore dans toutes les directions. Avec une bonne heuristique, A* développe \emph{moins} de
+nœuds. C'est UCS qui en développe le plus en général (fiche C3, A*).
+
+\question{8}{Iterative deepening search involves re-running breadth-first search repeatedly.}
+\begin{resultat} \faux. \end{resultat}
+IDS relance un \textbf{DFS à profondeur limitée} avec $\ell=1,2,3,\dots$ Il a le comportement de BFS (complet, optimal si les
+coûts sont identiques) avec la mémoire de DFS (fiche C2, IDS).
+
+\question{9}{$\clubsuit$ UCS graph search, une solution existe : (A) trouve toujours une solution ; (B) rend toujours la solution
+de coût minimal ; (C) développe toujours moins d'états que BFS ; (D) aucune.}
+\begin{resultat} A et B. \end{resultat}
+UCS est complet (coûts $\ge\varepsilon>0$) et optimal. C est faux : UCS peut explorer de longs chemins faits de petits pas
+avant un chemin court fait de grands pas, et développer plus d'états que BFS (fiche C2, UCS).
+
+\question{10}{$\clubsuit$ Un but est atteignable. Lesquels sont \textbf{optimaux} ? BFS tree, UCS tree, A* graph $h=0$, DFS tree,
+A* tree $h=0$.}
+\begin{resultat} UCS tree search, A* graph search avec $h=0$, A* tree search avec $h=0$. \end{resultat}
+$h=0$ est admissible \emph{et} consistante, et A* avec $h=0$ est UCS : optimal en tree comme en graph search. BFS n'est optimal
+que si tous les coûts sont identiques, ce que l'énoncé ne dit pas. DFS rend la première solution trouvée (fiches C2 et C3).
+
+\question{11}{$\clubsuit$ Le but est peut-être inatteignable. Lesquels sont \textbf{complets} ?}
+\begin{resultat} Seulement A* graph search avec $h=0$. \end{resultat}
+S'il n'y a pas de but et que le graphe a des cycles, toute \textbf{tree search} tourne indéfiniment : elle ne peut pas conclure
+« pas de solution ». Une \textbf{graph search} ne développe chaque état qu'une fois : sur un espace fini elle s'arrête et
+répond « échec ». La seule graph search proposée est C (fiche C2, tree search vs graph search).
+
+\question{12}{Laquelle est vraie pour BFS ?}
+\begin{resultat} A : complet, et optimal si les coûts sont identiques. \end{resultat}
+B est faux (BFS reste complet sur un graphe infini si $b$ est fini et qu'une solution existe à profondeur finie). C est faux
+(« toujours plus rapide que DFS »). D est faux : BFS garde tout un niveau, $\bigO(b^d)$, contre $\bigO(bm)$ pour DFS.
+
+\question{13}{Pour que A* soit optimal, $h$ doit être\dots}
+\begin{resultat} A : admissible (ne jamais surestimer le coût). \end{resultat}
+B est faux : la consistance \emph{implique} l'admissibilité, on ne peut pas s'en passer. C est suffisant mais pas nécessaire.
+D décrit une heuristique qui surestime : l'optimalité est perdue. Précision du cours : admissible suffit en tree search ; en
+graph search il faut consistante (fiche C3, optimalité de A*).
+
+\question{14}{$\clubsuit$ Quels buts chaque algorithme peut-il renvoyer ? Égalités sur la frontier cassées au hasard.}
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth,every node/.style={font=\small},st/.style={circle,draw,minimum size=7mm,inner sep=0pt},
+  gl/.style={circle,draw,double,minimum size=7mm,inner sep=0pt}]
+\node[st] (S) at (0,0) {S}; \node[st] (A) at (-1.2,-1.1) {A}; \node[st] (B) at (1.2,-1.1) {B};
+\node[gl] (G1) at (-2.4,-2.2) {G1}; \node[st] (C) at (0,-2.2) {C}; \node[gl] (G3) at (1.2,-2.6) {G3}; \node[gl] (G2) at (0,-3.6) {G2};
+\draw[->] (S)--node[left,pos=.4]{3}(A); \draw[->] (S)--node[right,pos=.4]{1}(B); \draw[->] (A)--node[left,pos=.4]{9}(G1);
+\draw[->] (A)--node[right,pos=.4]{4}(C); \draw[->] (C)--node[above]{5}(G1); \draw[->] (C)--node[right]{2}(G2); \draw[->] (B)--node[right]{12}(G3);
+\node[anchor=west] at (3,-1.6) {\small\begin{tabular}{@{}lcccc@{}}\toprule Nœud & $H1$ & $H2$ & $H3$ & $H4$\\\midrule
+S & 0 & 7 & 7 & 7\\ A & 0 & 7 & 7 & 4\\ B & 0 & 6 & 7 & 7\\ C & 0 & 1 & 1 & 1\\ Buts & 0 & 0 & 0 & 0\\\bottomrule\end{tabular}};
+\end{tikzpicture}
+\end{center}
+Coût de chaque but : $G1 = \min(3+9,\ 3+4+5)=12$ ; $G2 = 3+4+2=9$ ; $G3=1+12=13$. Profondeur : $G1$ et $G3$ à 2, $G2$ à 3.
+
+\begin{resultat}
+DFS : $G1$, $G2$, $G3$. \quad BFS : $G1$, $G3$. \quad UCS : $G2$. \quad Greedy $H1$ : $G1$, $G2$, $G3$. \quad
+Greedy $H3$ : $G1$, $G3$. \quad A* $H3$ : $G2$.
+\end{resultat}
+\begin{itemize}
+  \item \textbf{DFS} suit une branche jusqu'au bout ; l'ordre des enfants étant aléatoire, il peut suivre S-A-G1, S-A-C-G2
+  (ou S-A-C-G1), ou S-B-G3 : les trois buts sont possibles.
+  \item \textbf{BFS} rend un but de profondeur minimale : $G1$ ou $G3$ (profondeur 2) selon que A ou B est développé d'abord.
+  $G2$ (profondeur 3) n'est jamais rendu.
+  \item \textbf{UCS} rend le but de coût minimal, sans égalité possible : $G2$ (9).
+  \item \textbf{Greedy $H1$} : $h=0$ partout, donc \emph{toutes} les priorités sont égales : n'importe quel ordre, n'importe quel but.
+  \item \textbf{Greedy $H3$} : A et B sont à égalité ($h=7$). Si A sort : la frontier contient B (7), G1 (0), C (1), et G1 sort.
+  Si B sort : la frontier contient A (7), G3 (0), et G3 sort. C n'est jamais développé avant un but de $h=0$ : pas de $G2$.
+  \item \textbf{A* $H3$} : $f(A)=3+7=10$, $f(B)=1+7=8$. B sort : $f(G3)=13$. A sort : $f(G1)=12$, $f(C)=7+1=8$. C sort :
+  $f(G2)=9$. $G2$ sort avant $G1$ (12) et $G3$ (13). Aucune égalité : réponse unique.
+\end{itemize}
+\begin{alerte}
+\begin{itemize}
+  \item Le corrigé suit la convention de Berkeley : on teste le but \textbf{quand le nœud sort de la frontier}. Les pseudo-codes
+  BFS et DFS du cours le testent à la génération de l'enfant. Avec le test à la génération, DFS ne pourrait pas rendre $G2$
+  (développer A génère $G1$). À l'examen : suivre la convention de l'annale, sauf mention contraire.
+  \item $H3$ n'est pas admissible : $\hstar(A)=\min(9,\ 4+2)=6<7$. A* rend quand même le but optimal ici, mais rien ne le garantit.
+\end{itemize}
+\end{alerte}
+
+\question{15}{Intervalles de $h(A)$, $h(D)$, $h(E)$ pour que $h$ soit admissible et consistante.}
+\begin{center}
+\begin{tikzpicture}[>=Stealth,every node/.style={font=\scriptsize},st/.style={ellipse,draw,inner sep=1.5pt,align=center}]
+\node[st] (St) at (0,0) {Start\\$h=9$}; \node[st] (A) at (2.2,0.9) {A\\$h=?$}; \node[st] (C) at (2.2,-0.9) {C\\$h=7$};
+\node[st] (B) at (4.6,1.7) {B\\$h=2$}; \node[st] (F) at (4.6,0.2) {F\\$h=5$}; \node[st] (E) at (4.6,-1.5) {E\\$h=?$};
+\node[st] (D) at (7,1) {D\\$h=?$}; \node[st] (G) at (9.2,-0.2) {Goal\\$h=0$};
+\draw[->] (St)--node[above]{3}(A); \draw[->] (St)--node[below]{2}(C); \draw[->] (A)--node[above]{5}(B); \draw[->] (A)--node[below]{1}(F);
+\draw[->] (B)--node[above]{2}(D); \draw[->] (F)--node[above]{4}(D); \draw[->] (C)--node[below]{2}(E); \draw[->] (E)--node[right]{1}(F);
+\draw[->] (E)--node[below]{6}(G); \draw[->] (D)--node[above]{3}(G);
+\end{tikzpicture}
+\end{center}
+\begin{resultat} $h(A)=6$ ; \quad $1\le h(D)\le 3$ ; \quad $5\le h(E)\le 6$. \end{resultat}
+\textbf{Méthode} (fiche M1, intervalles). Pour chaque arc $u\to v$ : $h(u)\le c(u,v)+h(v)$. Un nœud inconnu reçoit une
+\textbf{borne inférieure de ses prédécesseurs} et une \textbf{borne supérieure de ses successeurs}.
+\begin{itemize}
+  \item A. Prédécesseur Start : $9\le 3+h(A)$, donc $h(A)\ge 6$. Successeurs : $h(A)\le 5+h(B)=7$ et $h(A)\le 1+h(F)=6$. Donc $h(A)=6$.
+  \item D. Prédécesseurs : $h(B)\le 2+h(D)$ donne $h(D)\ge 0$ ; $h(F)\le 4+h(D)$ donne $h(D)\ge 1$. Successeur Goal : $h(D)\le 3+0$.
+  \item E. Prédécesseur C : $7\le 2+h(E)$, donc $h(E)\ge 5$. Successeurs : $h(E)\le 1+h(F)=6$ et $h(E)\le 6+0$.
+\end{itemize}
+Avec $h(\text{Goal})=0$, la consistance entraîne l'admissibilité : il suffit de traiter les arcs. Vérification :
+$\hstar(A)=1+4+3=8$, $\hstar(D)=3$, $\hstar(E)=\min(6,\ 1+4+3)=6$. On prend le \textbf{max} des bornes inférieures et le
+\textbf{min} des bornes supérieures ; si elles se croisent, on écrit « impossible ».
+
+\section*{Part 4 -- Local Search (8 points)}
+
+\question{16}{Principal défaut du hill climbing.}
+\begin{resultat} A : il reste souvent bloqué dans un optimum local. \end{resultat}
+Il consomme très peu de mémoire (B faux), n'explore que les voisins (C faux) et n'utilise pas d'heuristique parfaite (D faux).
+
+\question{17}{$\clubsuit$ Opérateurs standard d'un genetic algorithm.}
+\begin{resultat} Crossover, Mutation, Selection. \end{resultat}
+Gradient descent est une méthode d'optimisation continue, backtracking est la recherche des CSP (fiche C4, GA).
+
+\question{18}{Random restart hill climbing is optimal when given an infinite amount of time.}
+\begin{resultat} \vrai. \end{resultat}
+Avec une infinité de redémarrages, l'un d'eux part d'un état dont la montée mène à l'optimum global.
+
+\question{19}{Tracer un point de départ qui mène à une solution sous-optimale avec hill climbing.}
+\begin{resultat} (a) Tout point dont la montée aboutit à un sommet qui n'est pas le maximum global. \quad (b) « Not possible » : la
+courbe n'a qu'un sommet. \end{resultat}
+Depuis un point, hill climbing monte dans le sens de la pente jusqu'au premier sommet. La courbe se découpe en
+\textbf{bassins d'attraction} séparés par les creux. La réponse est juste dès que le point est dans le bassin d'un maximum
+local (fiche M1, hill climbing sur une courbe).
+
+\question{20}{Simulated annealing ensures that you will always reach a global optimum.}
+\begin{resultat} \faux. \end{resultat}
+La convergence n'est garantie que si la température décroît infiniment lentement. Comparer avec Q18 : « optimal avec un
+temps infini » est vrai pour random-restart ; « atteint toujours l'optimum » est faux pour SA en pratique.
+
+\question{21 à 23}{Fitness function ; rôle du crossover ; principal avantage des GA.}
+\begin{resultat} Q21 : B (fitness function). \quad Q22 : C (créer des enfants avec des traits des deux parents). \quad
+Q23 : C (robustness and versatility). \end{resultat}
+Q21 : l'encoding est la représentation ; crossover et mutation produisent de nouveaux individus. Q22 : les changements
+aléatoires viennent de la mutation (A), le choix des parents de la sélection (B), l'évaluation de la fitness (D).
+Q23 : un GA ne garantit pas l'optimum global (A), ne converge pas vite (B) et coûte cher en calcul (D).
+
+\question{24}{Différence entre un shoulder et un « flat » local maximum ; dessin étiqueté.}
+\begin{center}
+\begin{tikzpicture}[>=Stealth,font=\scriptsize]
+\draw[->] (0,0)--(10.2,0) node[below left]{state}; \draw[->] (0,0)--(0,3.1) node[above right]{value};
+\draw[thick] (0,0.5)--(1.2,1.1)--(2.2,1.9)--(3.6,1.9)--(4.3,2.6)--(5.2,2.6)--(6,1.8)--(7,2.4)--(8.8,2.4)--(9.6,1.6);
+\draw[blue,very thick] (2.2,1.9)--(3.6,1.9); \node[blue,below] at (2.9,1.85) {shoulder};
+\draw[blue,->] (3.6,2.0)--(4.2,2.6);
+\node[blue,above left] at (3.9,2.25) {sortie montante};
+\draw[red,very thick] (7,2.4)--(8.8,2.4); \node[red,above] at (7.9,2.4) {flat local maximum};
+\node[red,below,align=center] at (7.9,2.35) {aucune sortie\\montante};
+\end{tikzpicture}
+\end{center}
+\begin{resultat} Les deux sont des \textbf{plateaux}. Depuis un \textbf{shoulder}, on peut encore monter par une extrémité.
+Depuis un \textbf{flat local maximum}, tous les voisins sont égaux ou plus bas : aucune sortie ne monte. \end{resultat}
+Des mouvements latéraux (\en{sideways moves}) sortent d'un shoulder, mais bouclent sans fin sur un flat local maximum.
+
+\section*{Part 5 -- Constraint Satisfaction Problems (9 points)}
+
+\question{25 à 28}{Définition d'un CSP ; choix de la variable ; min-conflicts ; backtracking.}
+\begin{resultat} Q25 : A (variables, domaines, contraintes). \quad Q26 : \faux. \quad Q27 : \vrai. \quad Q28 : \faux. \end{resultat}
+Q25 : B décrit un search problem, C un MDP, D un réseau de neurones. Q26 : MRV choisit le \textbf{plus petit} domaine
+(\en{fail fast}). Q27 : min-conflicts part d'une affectation complète et la répare : c'est une recherche locale.
+Q28 : le backtracking est un \textbf{DFS} qui affecte une variable à la fois.
+
+\textbf{Apartment puzzle.} Variables A, B, C, D ; domaines $\{1,2,3\}$. Contraintes : (c1) $A\ne B$ ; (c2) si $A=C$ alors
+$A=C=2$ ; (c3) si $A\ne C$ alors l'un des deux vaut 3 ; (c4) $D\ne A$, $D\ne B$, $D\ne C$ ; (c5) $D>C$.
+Couples $(A,C)$ autorisés par (c2) et (c3) : $(2,2)$, $(3,1)$, $(3,2)$, $(1,3)$, $(2,3)$.
+
+\question{29}{Arêtes du constraint graph (contraintes binaires).}
+\begin{resultat} A--B, A--C, A--D, B--D, C--D. Pas d'arête B--C. \end{resultat}
+Une arête par paire de variables liées par au moins une contrainte. « D ne vit avec personne » donne trois arêtes ;
+$D>C$ porte sur une paire déjà reliée. Les arêtes ne sont pas orientées (les flèches du corrigé officiel n'ont pas de sens).
+
+\question{30}{$\clubsuit$ Forward checking après $C=2$ : valeurs éliminées.}
+\begin{resultat} A perd 1. \quad B ne perd rien. \quad D perd 1 et 2. \end{resultat}
+On ne regarde que les \textbf{voisins de C} : A et D. Pour A : $(1,2)$ n'est pas autorisé (étages différents, aucun au 3) ;
+$(2,2)$ et $(3,2)$ le sont. Pour D : $D>2$ impose $D=3$. B n'est pas voisin de C : son domaine ne bouge pas.
+Forward checking \textbf{ne propage pas plus loin} : il ne retire pas 3 du domaine de A, bien que D soit réduit à $\{3\}$.
+
+\question{31}{$\clubsuit$ Arc consistency sur le CSP complet (domaines pleins).}
+\begin{resultat} A perd 1. \quad B ne perd rien. \quad C perd 3. \quad D perd 1. \end{resultat}
+Un arc $X\to Y$ est consistant si chaque valeur de $X$ a une valeur compatible dans $Y$ ; sinon on la retire de $X$.
+\begin{itemize}
+  \item $D\to C$ : $D=1$ n'a aucun $C<1$ : D perd 1. \quad $C\to D$ : $C=3$ n'a aucun $D>3$ : C perd 3.
+  \item C a changé, on revérifie $A\to C$ : $A=1$ n'est compatible qu'avec $C=3$, qui vient de partir : A perd 1.
+  \item Tous les autres arcs restent consistants (contraintes $\ne$ avec au moins deux valeurs en face).
+\end{itemize}
+Domaines finaux : $A\in\{2,3\}$, $B\in\{1,2,3\}$, $C\in\{1,2\}$, $D\in\{2,3\}$. Le puzzle n'a que deux solutions,
+$(A,B,C,D)=(3,1,1,2)$ et $(2,1,2,3)$ : B vaut toujours 1, mais l'arc consistency ne le voit pas. Elle retire des valeurs
+impossibles, elle ne résout pas.
+
+\question{32}{$\clubsuit$ Min-conflicts depuis $A=3$, $B=1$, $C=2$, $D=3$ ; égalités : ordre alphabétique, puis numérique.}
+\begin{resultat} Variable A, nouvelle valeur 2. \end{resultat}
+Seule contrainte violée : $D\ne A$ (tous deux au 3). Variables en conflit : A et D ; ordre alphabétique : A. Conflits de
+chaque valeur de A : $A=1$ viole (c1) avec $B=1$ et (c3) avec $C=2$ : 2 conflits ; $A=2$ : 0 conflit ; $A=3$ : 1 conflit. On
+prend $A=2$, et l'affectation obtenue est une solution.
+\begin{alerte}
+Le corrigé officiel compte 1 conflit pour $A=1$ ; il y en a 2. La réponse ne change pas.
+% À VÉRIFIER : A=1 viole A != B (B=1) et la règle A/C (étages 1 et 2, aucun au 3).
+\end{alerte}
+
+\section*{Part 6 -- MDP and Reinforcement Learning (6 points)}
+
+\question{33}{Politique $\pi$ fixée : comparer $\Qpi$ et $\Qstar$.}
+\begin{resultat} A : $\Qpi(s,a)\le\Qstar(s,a)$ pour tout $s$, $a$. \end{resultat}
+$\Qstar$ est la meilleure utilité espérée possible après avoir fait $a$ en $s$ ; aucune politique ne fait mieux. Égalité
+seulement si $\pi$ est optimale.
+
+\question{34}{Changer seulement $R$ laisse la politique optimale inchangée.}
+\begin{resultat} \faux. \end{resultat}
+La politique optimale maximise les récompenses : si on échange une récompense $+1$ et une récompense $-1$, elle change.
+
+\question{35}{Diminuer $\gamma$ favorise les récompenses à court terme.}
+\begin{resultat} \vrai. \end{resultat}
+Une récompense reçue dans $t$ pas pèse $\gamma^t$ : plus $\gamma$ est petit, moins le futur compte.
+
+\question{36}{Relation entre $\Vstar$ et $\Qstar$.}
+\begin{resultat} B : $\Vstar(s)=\max_a\Qstar(s,a)$. \end{resultat}
+Agir optimalement depuis $s$, c'est choisir la meilleure action. $\arg\max$ (C) donne l'action, donc $\pistar(s)$, pas la valeur.
+
+\question{37}{Value iteration converge si $0<\gamma<1$.}
+\begin{resultat} \vrai. \end{resultat}
+Théorème du cours : value iteration converge vers les valeurs optimales, qui sont uniques.
+
+\question{38}{Les politiques trouvées par value iteration sont meilleures que celles de policy iteration.}
+\begin{resultat} \faux. \end{resultat}
+Les deux méthodes calculent les mêmes valeurs optimales et rendent une politique optimale. Elles diffèrent par leur coût.
+
+\question{39}{Q-learning : model-based ou model-free ?}
+\begin{resultat} Model-free. \end{resultat}
+Q-learning n'apprend ni $T$ ni $R$ : il met à jour directement $Q(s,a)$ à partir de transitions observées $(s,a,r,s')$.
+
+\begin{liens}
+Fiches à revoir selon les erreurs : Q5 $\to$ M1 (formuler) ; Q6 à Q15 $\to$ C2, C3, M1 ; Q16 à Q24 $\to$ C4, M1 ;
+Q25 à Q32 $\to$ C5, M2 ; Q33 à Q39 $\to$ C6, M2 ; Q1 à Q4 $\to$ P1. Ensuite : le sujet blanc \texttt{exercices/EXAM\_BLANC\_2026.pdf}.
+\end{liens}
+\end{document}
